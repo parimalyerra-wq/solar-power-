@@ -3,6 +3,7 @@
   "framework": null,
   "buildCommand": "",
   "rewrites": [
+    { "source": "/api/(.*)", "destination": "https://solar-power-zkpg.onrender.com/api/$1" },
     { "source": "/static/(.*)", "destination": "/$1" }
   ]
 }
