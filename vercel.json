@@ -1,7 +1,9 @@
 {
-  "version": 2,
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "",
+  "outputDirectory": "frontend",
   "rewrites": [
-    { "source": "/", "destination": "/frontend/index.html" },
-    { "source": "/static/(.*)", "destination": "/frontend/$1" }
+    { "source": "/static/(.*)", "destination": "/$1" }
   ]
 }
