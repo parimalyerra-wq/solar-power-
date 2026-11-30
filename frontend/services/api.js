@@ -7,7 +7,12 @@
  * works identically in local development and production deployment.
  */
 
-const API_BASE = (window.SOLAR_API_BASE || window.location.origin).replace(/\/+$/, "");
+const API_BASE = (
+    window.SOLAR_API_BASE ||
+    (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost"
+        ? window.location.origin
+        : "https://solar-power-zkpg.onrender.com")
+).replace(/\/+$/, "");
 
 // ── Toast notification ─────────────────────────────────────────────────────────
 function showToast(message, type = "info") {
