@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Investigation Logs — Solar Power Plant Monitor</title>
+    <link rel="stylesheet" href="/static/styles/main.css">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+</head>
+<body>
+
+<header class="site-header">
+    <div class="page-wrapper">
+        <div class="site-logo">
+            <svg width="22" height="22" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+            </svg>
+            Solar Power Plant Monitor
+        </div>
+        <button class="mobile-menu-btn" onclick="document.getElementById('main-nav').classList.toggle('open')" aria-label="Menu">
+            <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+            </svg>
+        </button>
+        <nav class="site-nav" id="main-nav">
+            <a href="/static/index.html" class="nav-link">Dashboard</a>
+            <a href="/static/prediction.html" class="nav-link">Power Prediction</a>
+            <a href="/static/deviations.html" class="nav-link">Deviation Analysis</a>
+            <a href="/static/investigations.html" class="nav-link active">Investigation Logs</a>
+            <a href="/static/research.html" class="nav-link">Research</a>
+        </nav>
+        <div class="header-right">
+            <span id="system-status-badge" class="status-badge status-warn">Connecting…</span>
+        </div>
+    </div>
+</header>
+
+<main>
+<div class="page-wrapper">
+
+    <div class="page-heading d-flex justify-between align-center flex-wrap gap-1">
+        <div>
+            <h1>Investigation Logs</h1>
+            <p>Deviation events logged for investigation. Stored in MySQL (solar_monitoring_db) with automatic JSON fallback.</p>
+        </div>
+        <button class="btn btn-primary" onclick="showCreateForm()">+ New log entry</button>
+    </div>
+
+    <!-- Create form (hidden by default) -->
+    <div id="create-form-panel" class="panel mb-2" style="display:none;">
+        <div class="panel-header">
+            <div class="panel-title">New Investigation Log</div>
+            <button class="btn btn-secondary btn-sm" onclick="hideCreateForm()">Cancel</button>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.75rem;">
+            <div class="form-group">
+                <label class="form-label">Plant ID</label>
+                <select id="new-plant-id" class="form-control">
+                    <option value="4135001">4135001 (Plant 1)</option>
+                    <option value="4136001">4136001 (Plant 2)</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Timestamp</label>
+                <input type="text" id="new-timestamp" class="form-control font-mono" placeholder="YYYY-MM-DD HH:MM:SS">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Deviation Type</label>
+                <select id="new-deviation-type" class="form-control">
+                    <option>UNDERPERFORMANCE</option>
+                    <option>ABOVE_EXPECTED</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Actual kW</label>
+                <input type="number" step="0.01" id="new-actual-kw" class="form-control font-mono" placeholder="e.g. 1743.61">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Predicted kW</label>
+                <input type="number" step="0.01" id="new-predicted-kw" class="form-control font-mono">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Absolute Error kW</label>
+                <input type="number" step="0.01" id="new-abs-error" class="form-control font-mono">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Threshold kW</label>
+                <input type="number" step="0.01" id="new-threshold" class="form-control font-mono" value="4673.13">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Irradiation (kW/m²)</label>
+                <input type="number" step="0.0001" id="new-irradiation" class="form-control font-mono">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Zero Inverters</label>
+                <input type="number" id="new-zero-inverters" class="form-control font-mono" value="0">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Module Temp (°C)</label>
+                <input type="number" step="0.01" id="new-module-temp" class="form-control font-mono">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Ambient Temp (°C)</label>
+                <input type="number" step="0.01" id="new-ambient-temp" class="form-control font-mono">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Verification Status</label>
+                <select id="new-verification" class="form-control">
+                    <option>UNDER_REVIEW</option>
+                    <option>CONFIRMED_CURTAILMENT</option>
+                    <option>CONFIRMED_INVERTER_OUTAGE</option>
+                    <option>CONFIRMED_STRING_DEGRADATION</option>
+                    <option>CONFIRMED_THERMAL_TRANSIENT</option>
+                    <option>DISMISSED</option>
+                </select>
+            </div>
+        </div>
+        <div class="form-group">
+            <label class="form-label">Investigator Role</label>
+            <input type="text" id="new-investigator" class="form-control" placeholder="e.g. Senior Grid Integration Specialist">
+        </div>
+        <div class="form-group">
+            <label class="form-label">Weather Association</label>
+            <input type="text" id="new-weather-assoc" class="form-control" placeholder="Brief weather context for this deviation">
+        </div>
+        <div class="form-group">
+            <label class="form-label">Supporting Evidence</label>
+            <textarea id="new-evidence" class="form-control" rows="3" placeholder="Describe the supporting evidence…"></textarea>
+        </div>
+        <button class="btn btn-primary" onclick="createInvestigation()">Save log entry</button>
+    </div>
+
+    <!-- Investigations table -->
+    <div class="panel">
+        <div class="panel-header">
+            <div class="panel-title">All Investigation Logs</div>
+            <button class="btn btn-secondary btn-sm" onclick="loadInvestigations()">Refresh</button>
+        </div>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Timestamp</th>
+                        <th>Plant</th>
+                        <th>Actual kW</th>
+                        <th>Predicted kW</th>
+                        <th>Error kW</th>
+                        <th>Type</th>
+                        <th>Status</th>
+                        <th>Role</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="investigations-table-body">
+                    <tr><td colspan="10" class="loading">Loading investigation logs…</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Edit modal -->
+    <div id="edit-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:200;display:none;align-items:center;justify-content:center;padding:1rem;">
+        <div style="background:var(--surface);border-radius:var(--radius-lg);padding:1.5rem;max-width:500px;width:100%;box-shadow:var(--shadow-md);max-height:90vh;overflow-y:auto;">
+            <div class="d-flex justify-between align-center mb-2">
+                <strong>Update Investigation Log #<span id="edit-id"></span></strong>
+                <button class="btn btn-secondary btn-sm" onclick="closeEditModal()">×</button>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Verification Status</label>
+                <select id="edit-verification" class="form-control">
+                    <option>UNDER_REVIEW</option>
+                    <option>CONFIRMED_CURTAILMENT</option>
+                    <option>CONFIRMED_INVERTER_OUTAGE</option>
+                    <option>CONFIRMED_STRING_DEGRADATION</option>
+                    <option>CONFIRMED_THERMAL_TRANSIENT</option>
+                    <option>DISMISSED</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Investigator Role</label>
+                <input type="text" id="edit-investigator" class="form-control">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Supporting Evidence</label>
+                <textarea id="edit-evidence" class="form-control" rows="3"></textarea>
+            </div>
+            <div class="d-flex gap-1">
+                <button class="btn btn-primary" onclick="submitEdit()">Save changes</button>
+                <button class="btn btn-secondary" onclick="closeEditModal()">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+</div>
+</main>
+
+<footer class="site-footer">
+    Solar Power Plant Monitor · Investigation Logs · MySQL CRUD · FastAPI Backend
+</footer>
+
+<script src="/static/services/api.js"></script>
+<script>
+let editingId = null;
+
+const statusColour = {
+    UNDER_REVIEW:                  "badge-amber",
+    CONFIRMED_CURTAILMENT:         "badge-blue",
+    CONFIRMED_INVERTER_OUTAGE:     "badge-red",
+    CONFIRMED_STRING_DEGRADATION:  "badge-red",
+    CONFIRMED_THERMAL_TRANSIENT:   "badge-amber",
+    DISMISSED:                     "badge-grey",
+};
+
+async function loadInvestigations() {
+    try {
+        const data  = await apiGetInvestigations();
+        const tbody = document.getElementById("investigations-table-body");
+        if (!data.length) {
+            tbody.innerHTML = `<tr><td colspan="10" class="loading">No investigation logs found.</td></tr>`;
+            return;
+        }
+        tbody.innerHTML = data.map(r => `
+            <tr>
+                <td class="text-mono text-muted">#${r.id}</td>
+                <td class="text-mono">${r.timestamp_recorded}</td>
+                <td>${r.plant_id}</td>
+                <td class="text-mono">${(r.actual_kw||0).toFixed(0)}</td>
+                <td class="text-mono">${(r.predicted_kw||0).toFixed(0)}</td>
+                <td class="text-mono text-red">${(r.abs_error_kw||0).toFixed(0)}</td>
+                <td><span class="badge ${r.deviation_type==='UNDERPERFORMANCE'?'badge-red':'badge-green'}">${r.deviation_type||'—'}</span></td>
+                <td><span class="badge ${statusColour[r.verification_status]||'badge-grey'}" style="font-size:.6rem;">${(r.verification_status||'').replace(/_/g,' ')}</span></td>
+                <td class="text-sm text-muted">${r.investigator_role||'—'}</td>
+                <td class="d-flex gap-1">
+                    <button class="btn btn-secondary btn-sm" onclick="openEditModal(${r.id},'${r.verification_status}','${(r.investigator_role||'').replace(/'/g,"\\'")}','${(r.supporting_evidence||'').replace(/'/g,"\\'").replace(/\n/g,' ')}')">Edit</button>
+                    <button class="btn btn-sm" style="background:var(--error-pale);color:var(--error);border:1px solid #fca5a5;" onclick="deleteInvestigation(${r.id})">Delete</button>
+                </td>
+            </tr>
+        `).join("");
+    } catch (e) {
+        document.getElementById("investigations-table-body").innerHTML =
+            `<tr><td colspan="10" style="color:var(--error);padding:1.5rem;text-align:center;">Error: ${e.message}</td></tr>`;
+    }
+}
+
+function showCreateForm() { document.getElementById("create-form-panel").style.display = "block"; }
+function hideCreateForm() { document.getElementById("create-form-panel").style.display = "none"; }
+
+async function createInvestigation() {
+    const payload = {
+        plant_id:            parseInt(document.getElementById("new-plant-id").value),
+        timestamp_recorded:  document.getElementById("new-timestamp").value,
+        irradiation:         parseFloat(document.getElementById("new-irradiation").value) || 0,
+        module_temp:         parseFloat(document.getElementById("new-module-temp").value) || 0,
+        ambient_temp:        parseFloat(document.getElementById("new-ambient-temp").value) || 0,
+        actual_kw:           parseFloat(document.getElementById("new-actual-kw").value) || 0,
+        predicted_kw:        parseFloat(document.getElementById("new-predicted-kw").value) || 0,
+        abs_error_kw:        parseFloat(document.getElementById("new-abs-error").value) || 0,
+        threshold_kw:        parseFloat(document.getElementById("new-threshold").value) || 4673.13,
+        deviation_type:      document.getElementById("new-deviation-type").value,
+        weather_association: document.getElementById("new-weather-assoc").value,
+        zero_inverters:      parseInt(document.getElementById("new-zero-inverters").value) || 0,
+        investigator_role:   document.getElementById("new-investigator").value,
+        supporting_evidence: document.getElementById("new-evidence").value,
+        verification_status: document.getElementById("new-verification").value,
+    };
+    if (!payload.timestamp_recorded || !payload.investigator_role) {
+        showToast("Please fill in timestamp and investigator role.", "warning");
+        return;
+    }
+    try {
+        const data = await apiCreateInvestigation(payload);
+        showToast(`Log #${data.id} created`, "success");
+        hideCreateForm();
+        loadInvestigations();
+    } catch (e) {
+        showToast(`Failed: ${e.message}`, "error");
+    }
+}
+
+function openEditModal(id, status, role, evidence) {
+    editingId = id;
+    document.getElementById("edit-id").textContent         = id;
+    document.getElementById("edit-verification").value     = status;
+    document.getElementById("edit-investigator").value     = role;
+    document.getElementById("edit-evidence").value         = evidence;
+    document.getElementById("edit-modal").style.display    = "flex";
+}
+function closeEditModal() {
+    editingId = null;
+    document.getElementById("edit-modal").style.display = "none";
+}
+
+async function submitEdit() {
+    if (!editingId) return;
+    const payload = {
+        verification_status: document.getElementById("edit-verification").value,
+        investigator_role:   document.getElementById("edit-investigator").value,
+        supporting_evidence: document.getElementById("edit-evidence").value,
+    };
+    try {
+        await apiUpdateInvestigation(editingId, payload);
+        showToast(`Log #${editingId} updated`, "success");
+        closeEditModal();
+        loadInvestigations();
+    } catch (e) {
+        showToast(`Update failed: ${e.message}`, "error");
+    }
+}
+
+async function deleteInvestigation(id) {
+    if (!confirm(`Delete investigation log #${id}? This cannot be undone.`)) return;
+    try {
+        await apiDeleteInvestigation(id);
+        showToast(`Log #${id} deleted`, "success");
+        loadInvestigations();
+    } catch (e) {
+        showToast(`Delete failed: ${e.message}`, "error");
+    }
+}
+
+document.addEventListener("DOMContentLoaded", loadInvestigations);
+</script>
+</body>
+</html>

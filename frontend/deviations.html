@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Deviation Analysis — Solar Power Plant Monitor</title>
+    <link rel="stylesheet" href="/static/styles/main.css">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+
+<header class="site-header">
+    <div class="page-wrapper">
+        <div class="site-logo">
+            <svg width="22" height="22" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+            </svg>
+            Solar Power Plant Monitor
+        </div>
+        <button class="mobile-menu-btn" onclick="document.getElementById('main-nav').classList.toggle('open')" aria-label="Menu">
+            <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+            </svg>
+        </button>
+        <nav class="site-nav" id="main-nav">
+            <a href="/static/index.html" class="nav-link">Dashboard</a>
+            <a href="/static/prediction.html" class="nav-link">Power Prediction</a>
+            <a href="/static/deviations.html" class="nav-link active">Deviation Analysis</a>
+            <a href="/static/investigations.html" class="nav-link">Investigation Logs</a>
+            <a href="/static/research.html" class="nav-link">Research</a>
+        </nav>
+        <div class="header-right">
+            <span id="system-status-badge" class="status-badge status-warn">Connecting…</span>
+        </div>
+    </div>
+</header>
+
+<main>
+<div class="page-wrapper">
+
+    <div class="page-heading">
+        <h1>Deviation Analysis — Unseen Test Period</h1>
+        <p>669 chronologically held-out records (2020-06-11 10:15 → 2020-06-17 18:30). Timestamps where absolute residual error exceeds the plant's 95th-percentile threshold are listed below. Deviations are presented as performance events requiring investigation — not automatically classified as equipment faults.</p>
+    </div>
+
+    <!-- Summary KPIs -->
+    <div class="kpi-grid kpi-grid-4">
+        <div class="kpi-card">
+            <div class="kpi-label">Test Records</div>
+            <div class="kpi-value" id="kpi-total">—</div>
+            <div class="kpi-sub">chronologically unseen</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">Deviations Flagged</div>
+            <div class="kpi-value error" id="kpi-anomalies">—</div>
+            <div class="kpi-sub" id="kpi-pct">— % of records</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">Plant 1</div>
+            <div class="kpi-value accent" id="kpi-p1">—</div>
+            <div class="kpi-sub">threshold 2,168.70 kW</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">Plant 2</div>
+            <div class="kpi-value warn" id="kpi-p2">—</div>
+            <div class="kpi-sub">threshold 4,673.13 kW</div>
+        </div>
+    </div>
+
+    <!-- Deviation events table -->
+    <div class="panel section-gap">
+        <div class="panel-header">
+            <div>
+                <div class="panel-title">Performance Deviation Events</div>
+                <div class="panel-sub">Ranked by absolute residual error (highest first)</div>
+            </div>
+            <div class="d-flex gap-1 align-center">
+                <label class="text-xs text-muted" for="select-plant-filter">Filter:</label>
+                <select id="select-plant-filter" class="form-control" style="width:auto;font-size:.8125rem;" onchange="renderAnomaliesTable()">
+                    <option value="ALL">All plants</option>
+                    <option value="4135001">Plant 1 — 4135001</option>
+                    <option value="4136001">Plant 2 — 4136001</option>
+                </select>
+            </div>
+        </div>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Timestamp</th>
+                        <th>Plant</th>
+                        <th>Irradiance (kW/m²)</th>
+                        <th>Actual (kW)</th>
+                        <th>Predicted (kW)</th>
+                        <th>Error (kW)</th>
+                        <th>Threshold (kW)</th>
+                        <th>Type</th>
+                        <th>Zero Inverters</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody id="anomalies-table-body">
+                    <tr><td colspan="11" class="loading">Loading deviation data…</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Inverter drilldown panel -->
+    <div class="panel section-gap" id="drilldown-panel">
+        <div class="panel-header">
+            <div>
+                <div class="panel-title" id="drilldown-title">Inverter Telemetry Drilldown</div>
+                <div class="panel-sub" id="drilldown-subtitle">Select a deviation row above and click "Inspect inverters" to load Plant 2 inverter readings.</div>
+            </div>
+            <div class="d-flex gap-1">
+                <span id="drilldown-badge" class="badge badge-grey">No selection</span>
+                <button id="btn-save-drilldown" class="btn btn-warn btn-sm" onclick="saveDrilldownToMySQL()" disabled>Save to log</button>
+            </div>
+        </div>
+
+        <!-- Fleet stats -->
+        <div class="kpi-grid kpi-grid-4 mb-2">
+            <div class="kpi-card">
+                <div class="kpi-label">Total Inverters</div>
+                <div class="kpi-value" id="stat-total-inv">—</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Zero-Output Inverters</div>
+                <div class="kpi-value error" id="stat-zero-inv">—</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Fleet AC Power</div>
+                <div class="kpi-value" id="stat-fleet-ac">—</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Fleet DC Power</div>
+                <div class="kpi-value" id="stat-fleet-dc">—</div>
+            </div>
+        </div>
+
+        <!-- 22-inverter grid -->
+        <div class="mb-2">
+            <div class="d-flex justify-between align-center mb-1">
+                <div class="text-xs text-muted" style="text-transform:uppercase;letter-spacing:.05em;font-weight:700;">Plant 2 Inverter Array (22 units)</div>
+                <div class="d-flex gap-1 text-xs text-muted">
+                    <span>■ <span style="color:var(--accent)">Online</span></span>
+                    <span>■ <span style="color:var(--error)">Zero output</span></span>
+                </div>
+            </div>
+            <div class="inverter-grid" id="inverter-grid">
+                <div style="grid-column:1/-1" class="loading">Select a row above to inspect inverter readings.</div>
+            </div>
+        </div>
+
+        <!-- Timeline -->
+        <div class="two-col-7-5">
+            <div class="chart-container">
+                <div class="chart-title">Fleet AC &amp; DC Power — ±30 min window</div>
+                <canvas id="timelineChart"></canvas>
+            </div>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr><th>Time</th><th>AC (kW)</th><th>Zero Inv</th></tr>
+                    </thead>
+                    <tbody id="timeline-table-body">
+                        <tr><td colspan="3" class="loading">—</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+</div>
+</main>
+
+<footer class="site-footer">
+    Solar Power Plant Monitor · Deviation Analysis · Plant 2 Inverter Evidence · FastAPI Backend
+</footer>
+
+<script src="/static/services/api.js"></script>
+<script>
+let allAnomalies = [];
+let currentEvidence = null;
+let timelineChartInstance = null;
+
+async function loadAnomalies() {
+    try {
+        const res  = await fetch(`${API_BASE}/api/unseen-anomalies`);
+        if (!res.ok) throw new Error("Failed to load");
+        const data = await res.json();
+        allAnomalies = data.anomalies || [];
+
+        document.getElementById("kpi-total").textContent     = data.total_test_records.toLocaleString();
+        document.getElementById("kpi-anomalies").textContent = data.total_anomalies_detected;
+        document.getElementById("kpi-pct").textContent       =
+            `${((data.total_anomalies_detected / data.total_test_records)*100).toFixed(2)}% of records`;
+        document.getElementById("kpi-p1").textContent = data.plant_1_anomalies;
+        document.getElementById("kpi-p2").textContent = data.plant_2_anomalies;
+
+        renderAnomaliesTable();
+
+        if (allAnomalies.length > 0) inspectInverters(allAnomalies[0].timestamp);
+    } catch (e) {
+        document.getElementById("anomalies-table-body").innerHTML =
+            `<tr><td colspan="11" style="color:var(--error);padding:1.5rem;text-align:center;">Error: ${e.message}</td></tr>`;
+    }
+}
+
+function renderAnomaliesTable() {
+    const filter   = document.getElementById("select-plant-filter").value;
+    const filtered = filter === "ALL" ? allAnomalies
+                     : allAnomalies.filter(a => String(a.plant_id) === filter);
+    const tbody    = document.getElementById("anomalies-table-body");
+
+    if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="11" class="loading">No deviations match the selected filter.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = filtered.map((a, i) => {
+        const isSelected = currentEvidence && currentEvidence.timestamp === a.timestamp;
+        const zeroBadge  = a.zero_inverters !== null
+            ? `<span class="badge ${a.zero_inverters > 0 ? 'badge-red' : 'badge-green'}">${a.zero_inverters} / ${a.total_inverters || 22}</span>`
+            : `<span class="text-muted">N/A</span>`;
+        return `
+            <tr class="${isSelected ? 'row-selected' : ''}">
+                <td class="text-muted">${i+1}</td>
+                <td class="text-mono">${a.timestamp}</td>
+                <td>${a.plant_id}</td>
+                <td class="text-mono">${a.irradiation.toFixed(4)}</td>
+                <td class="text-mono">${a.actual_kw.toFixed(0)}</td>
+                <td class="text-mono">${a.predicted_kw.toFixed(0)}</td>
+                <td class="text-mono text-red">${a.abs_error_kw.toFixed(0)}</td>
+                <td class="text-mono text-muted">${a.threshold_kw.toFixed(0)}</td>
+                <td><span class="badge ${a.deviation_type === 'UNDERPERFORMANCE' ? 'badge-red' : 'badge-green'}">${a.deviation_type}</span></td>
+                <td>${zeroBadge}</td>
+                <td><button class="btn btn-secondary btn-sm" onclick="inspectInverters('${a.timestamp}')">Inspect inverters</button></td>
+            </tr>
+        `;
+    }).join("");
+}
+
+async function inspectInverters(timestamp) {
+    try {
+        const res  = await fetch(`${API_BASE}/api/inverter-evidence?timestamp=${encodeURIComponent(timestamp)}`);
+        if (!res.ok) throw new Error("Could not load inverter telemetry");
+        const data = await res.json();
+        currentEvidence = data;
+
+        document.getElementById("drilldown-title").textContent =
+            `Inverter Telemetry @ ${data.timestamp}`;
+        document.getElementById("drilldown-subtitle").textContent =
+            `Plant ${data.plant_id} — ${data.fleet_status}`;
+
+        const badge = document.getElementById("drilldown-badge");
+        badge.textContent = data.zero_ac_inverters > 0 ? `${data.zero_ac_inverters} offline` : "All online";
+        badge.className   = `badge ${data.zero_ac_inverters > 0 ? 'badge-red' : 'badge-green'}`;
+
+        document.getElementById("btn-save-drilldown").disabled = false;
+        document.getElementById("stat-total-inv").textContent  = data.total_inverters;
+        document.getElementById("stat-zero-inv").textContent   = `${data.zero_ac_inverters} / ${data.total_inverters}`;
+        document.getElementById("stat-fleet-ac").textContent   = `${data.total_fleet_ac_kw.toFixed(0)} kW`;
+        document.getElementById("stat-fleet-dc").textContent   = `${data.total_fleet_dc_kw.toFixed(0)} kW`;
+
+        // Inverter tiles
+        const grid = document.getElementById("inverter-grid");
+        if (data.inverters && data.inverters.length > 0) {
+            grid.innerHTML = data.inverters.map((inv, i) => `
+                <div class="inverter-tile ${inv.is_zero ? 'offline' : 'online'}">
+                    <div class="inv-id" title="${inv.inverter_id}">#${i+1} ${inv.inverter_id.slice(0, 8)}</div>
+                    <div class="text-mono" style="font-size:.6875rem;">AC: <strong>${inv.ac_power_kw.toFixed(1)}</strong> kW</div>
+                    <div class="text-mono" style="font-size:.6875rem;color:var(--text-muted);">DC: ${inv.dc_power_kw.toFixed(1)} kW</div>
+                    <div class="inv-status ${inv.is_zero ? 'offline' : 'online'}">${inv.is_zero ? 'Zero output' : 'Active'}</div>
+                </div>
+            `).join("");
+        } else {
+            grid.innerHTML = `<div style="grid-column:1/-1" class="loading">No inverter records for this timestamp.</div>`;
+        }
+
+        // Timeline table
+        const timelineTbody = document.getElementById("timeline-table-body");
+        if (data.window_timeline && data.window_timeline.length > 0) {
+            timelineTbody.innerHTML = data.window_timeline.map(t => {
+                const isTarget = t.timestamp === data.timestamp;
+                return `
+                    <tr ${isTarget ? 'style="background:#f0fdf4;font-weight:600;"' : ''}>
+                        <td class="text-mono">${t.timestamp.slice(11)} ${isTarget ? '◀' : ''}</td>
+                        <td class="text-mono">${t.total_ac_kw.toFixed(0)}</td>
+                        <td>${t.zero_inverters > 0 ? `<span class="text-red">${t.zero_inverters}</span>` : '0'}</td>
+                    </tr>
+                `;
+            }).join("");
+            renderTimelineChart(data.window_timeline, data.timestamp);
+        }
+
+        renderAnomaliesTable();
+
+        // Scroll to drilldown
+        document.getElementById("drilldown-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (e) {
+        showToast(`Inverter data error: ${e.message}`, "error");
+    }
+}
+
+function renderTimelineChart(timeline, targetTs) {
+    const ctx    = document.getElementById("timelineChart").getContext("2d");
+    const labels = timeline.map(t => t.timestamp.slice(11, 16));
+    const ac     = timeline.map(t => t.total_ac_kw);
+    const dc     = timeline.map(t => t.total_dc_kw);
+    const targetIdx = timeline.findIndex(t => t.timestamp === targetTs);
+
+    if (timelineChartInstance) timelineChartInstance.destroy();
+    timelineChartInstance = new Chart(ctx, {
+        type: "line",
+        data: {
+            labels,
+            datasets: [
+                { label: "Fleet AC (kW)", data: ac, borderColor: "#2d6a4f", backgroundColor: "rgba(45,106,79,0.08)", borderWidth: 2, tension: 0.3, fill: true, pointRadius: labels.map((_, i) => i === targetIdx ? 6 : 3), pointBackgroundColor: labels.map((_, i) => i === targetIdx ? "#dc2626" : "#2d6a4f") },
+                { label: "Fleet DC (kW)", data: dc, borderColor: "#d97706", borderWidth: 1.5, borderDash: [5,3], tension: 0.3, fill: false, pointRadius: 2 },
+            ],
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { labels: { color: "#6c757d", font: { size: 11 } } } },
+            scales: {
+                x: { ticks: { color: "#6c757d", font: { size: 11 } }, grid: { display: false } },
+                y: { ticks: { color: "#6c757d" }, grid: { color: "#dee2e6" }, title: { display: true, text: "Power (kW)", color: "#6c757d" } },
+            },
+        },
+    });
+}
+
+async function saveDrilldownToMySQL() {
+    if (!currentEvidence) return;
+    const c    = currentEvidence;
+    const anom = allAnomalies.find(a => a.timestamp === c.timestamp) || {};
+    const payload = {
+        plant_id:            c.plant_id,
+        timestamp_recorded:  c.timestamp,
+        irradiation:         anom.irradiation || 0.58,
+        module_temp:         anom.module_temperature || 40.0,
+        ambient_temp:        anom.ambient_temperature || 28.0,
+        actual_kw:           c.total_fleet_ac_kw,
+        predicted_kw:        anom.predicted_kw || 13500.0,
+        abs_error_kw:        anom.abs_error_kw || 11000.0,
+        threshold_kw:        anom.threshold_kw || 4673.13,
+        deviation_type:      anom.deviation_type || "UNDERPERFORMANCE",
+        weather_association: `${anom.deviation_type || 'Deviation'} event under ${anom.irradiation || '—'} kW/m² irradiance.`,
+        zero_inverters:      c.zero_ac_inverters,
+        investigator_role:   "Fleet Reliability Engineer",
+        supporting_evidence: `Inspected ${c.total_inverters} inverters at ${c.timestamp}. Status: ${c.fleet_status}. Zero-output: ${c.zero_ac_inverters}/${c.total_inverters}. Total AC: ${c.total_fleet_ac_kw} kW.`,
+        verification_status: c.zero_ac_inverters > 0 ? "CONFIRMED_INVERTER_OUTAGE" : "CONFIRMED_CURTAILMENT",
+    };
+    const saved = await saveDeviationToDatabase(payload);
+    if (saved) {
+        const btn = document.getElementById("btn-save-drilldown");
+        btn.disabled    = true;
+        btn.textContent = `Saved as Log #${saved.id}`;
+    }
+}
+
+document.addEventListener("DOMContentLoaded", loadAnomalies);
+</script>
+</body>
+</html>

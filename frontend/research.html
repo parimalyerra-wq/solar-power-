@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Research & Model Metrics — Solar Power Plant Monitor</title>
+    <link rel="stylesheet" href="/static/styles/main.css">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+</head>
+<body>
+
+<header class="site-header">
+    <div class="page-wrapper">
+        <div class="site-logo">
+            <svg width="22" height="22" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+            </svg>
+            Solar Power Plant Monitor
+        </div>
+        <button class="mobile-menu-btn" onclick="document.getElementById('main-nav').classList.toggle('open')" aria-label="Menu">
+            <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+            </svg>
+        </button>
+        <nav class="site-nav" id="main-nav">
+            <a href="/static/index.html" class="nav-link">Dashboard</a>
+            <a href="/static/prediction.html" class="nav-link">Power Prediction</a>
+            <a href="/static/deviations.html" class="nav-link">Deviation Analysis</a>
+            <a href="/static/investigations.html" class="nav-link">Investigation Logs</a>
+            <a href="/static/research.html" class="nav-link active">Research</a>
+        </nav>
+        <div class="header-right">
+            <span id="system-status-badge" class="status-badge status-warn">Connecting…</span>
+        </div>
+    </div>
+</header>
+
+<main>
+<div class="page-wrapper">
+
+    <div class="page-heading">
+        <h1>Model Methodology &amp; Metrics</h1>
+        <p>Technical reference for the SVR calibration model — features, evaluation results, and anomaly thresholds derived from the solar dataset.</p>
+    </div>
+
+    <div class="two-col">
+
+        <!-- Model overview -->
+        <div class="panel">
+            <div class="panel-header">
+                <div class="panel-title">Model Configuration</div>
+            </div>
+            <table>
+                <tbody id="model-config-body">
+                    <tr><td class="text-muted" style="width:40%">Loading…</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Features list -->
+        <div class="panel">
+            <div class="panel-header">
+                <div class="panel-title">9 Input Features</div>
+                <div class="panel-sub">In the exact order presented to the model</div>
+            </div>
+            <div id="features-list" class="feature-grid">
+                <div class="loading">Loading…</div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Evaluation metrics -->
+    <div class="panel section-gap">
+        <div class="panel-header">
+            <div class="panel-title">Evaluation Metrics</div>
+            <div class="panel-sub">All metrics computed from the trained SVR calibration model</div>
+        </div>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Evaluation Set</th>
+                        <th>MAE (kW)</th>
+                        <th>RMSE (kW)</th>
+                        <th>R²</th>
+                        <th>Description</th>
+                    </tr>
+                </thead>
+                <tbody id="metrics-body">
+                    <tr><td colspan="5" class="loading">Loading metrics…</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Anomaly thresholds -->
+    <div class="panel section-gap">
+        <div class="panel-header">
+            <div class="panel-title">Anomaly Detection Thresholds</div>
+            <div class="panel-sub">95th-percentile absolute residual error per plant — derived from training distribution</div>
+        </div>
+        <div class="kpi-grid kpi-grid-2">
+            <div class="kpi-card">
+                <div class="kpi-label">Plant 1 — ID 4135001 (enc: 0)</div>
+                <div class="kpi-value accent" id="thresh-p1">— kW</div>
+                <div class="kpi-sub">If |actual − predicted| exceeds this, the event is flagged</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-label">Plant 2 — ID 4136001 (enc: 1)</div>
+                <div class="kpi-value warn" id="thresh-p2">— kW</div>
+                <div class="kpi-sub">If |actual − predicted| exceeds this, the event is flagged</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Problem statement -->
+    <div class="panel section-gap">
+        <div class="panel-header">
+            <div class="panel-title">Problem Statement</div>
+        </div>
+        <p class="text-sm" style="line-height:1.7;color:var(--text);">
+            Develop a regression model that predicts solar power output using environmental and generation measurements, compares actual generation with predicted generation, and identifies significant deviations to investigate possible associations with weather, time of day, or unusual readings.
+        </p>
+        <p class="text-sm mt-1" style="line-height:1.7;color:var(--text-muted);">
+            The model target is <strong>AC_POWER_PLANT</strong> — the aggregate AC output across all inverters at a plant for each 15-minute interval. Features are engineered from raw sensor measurements including irradiance, temperature, and timestamp cyclical encoding. The 95th-percentile threshold is used as a statistically grounded anomaly boundary rather than a fixed engineering limit.
+        </p>
+    </div>
+
+</div>
+</main>
+
+<footer class="site-footer">
+    Solar Power Plant Monitor · SVR Model Research · FastAPI Backend
+</footer>
+
+<script src="/static/services/api.js"></script>
+<script>
+async function loadMetrics() {
+    try {
+        const res  = await fetch(`${API_BASE}/api/metrics`);
+        if (!res.ok) throw new Error("Failed to load metrics");
+        const data = await res.json();
+        const m    = data.metrics || {};
+
+        // Model config
+        document.getElementById("model-config-body").innerHTML = `
+            <tr><td class="text-muted">Model Type</td><td>${data.model_name}</td></tr>
+            <tr><td class="text-muted">Target Variable</td><td class="text-mono">${data.target}</td></tr>
+            <tr><td class="text-muted">Plant 1 Encoding</td><td class="text-mono">ID 4135001 → 0</td></tr>
+            <tr><td class="text-muted">Plant 2 Encoding</td><td class="text-mono">ID 4136001 → 1</td></tr>
+            <tr><td class="text-muted">Training Cutoff</td><td class="text-mono">2020-06-11 10:00:00</td></tr>
+            <tr><td class="text-muted">Unseen Test Period</td><td class="text-mono">2020-06-11 10:15 → 06-17 18:30</td></tr>
+        `;
+
+        // Features grid
+        document.getElementById("features-list").innerHTML = data.features.map((f, i) => `
+            <div class="feature-cell">
+                <span class="fc-name">#${i+1} </span>
+                <span class="fc-value">${f}</span>
+            </div>
+        `).join("");
+
+        // Anomaly thresholds
+        document.getElementById("thresh-p1").textContent =
+            `${(data.anomaly_thresholds_95th[0] || 2168.70).toFixed(2)} kW`;
+        document.getElementById("thresh-p2").textContent =
+            `${(data.anomaly_thresholds_95th[1] || 4673.13).toFixed(2)} kW`;
+
+        // Metrics table
+        const rows = [
+            ["Validation — held-out days",        m.validation, ""],
+            ["Unseen chronological test",          m.unseen_chronological_test, "2020-06-11 → 06-17"],
+            ["Chronological time model test",      m.chronological_time_model_test, ""],
+            ["Day-split unseen test (all plants)", m.day_split_unseen_test, ""],
+            ["Day-split Plant 1 only",             m.day_split_unseen_test?.plant_4135001, "Plant 4135001"],
+            ["Day-split Plant 2 only",             m.day_split_unseen_test?.plant_4136001, "Plant 4136001"],
+        ];
+        const fmt = v => (v !== undefined && v !== null) ? Number(v).toFixed(3) : "—";
+        document.getElementById("metrics-body").innerHTML = rows.map(([label, obj, desc]) => `
+            <tr>
+                <td>${label}</td>
+                <td class="text-mono">${fmt(obj?.mae || obj?.exact_mae)}</td>
+                <td class="text-mono">${fmt(obj?.rmse || obj?.exact_rmse)}</td>
+                <td class="text-mono text-green">${fmt(obj?.r2 || obj?.exact_r2)}</td>
+                <td class="text-muted text-sm">${obj?.description || desc || "—"}</td>
+            </tr>
+        `).join("");
+
+    } catch (e) {
+        ["model-config-body","features-list","metrics-body"].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.innerHTML = `<div style="color:var(--error);padding:1rem;">Error: ${e.message}</div>`;
+        });
+    }
+}
+
+document.addEventListener("DOMContentLoaded", loadMetrics);
+</script>
+</body>
+</html>

@@ -1,0 +1,36 @@
+# Solar Power Output Estimator — .gitignore
+# ── Environment & Secrets ─────────────────────────────────────────────────────
+.env
+*.env.local
+
+# ── Python ────────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.so
+.Python
+venv/
+.venv/
+env/
+*.egg-info/
+dist/
+build/
+
+# ── Jupyter ───────────────────────────────────────────────────────────────────
+.ipynb_checkpoints/
+
+# ── OS ────────────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── IDEs ──────────────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+
+# ── Cloudflared tunnel binary (not needed in repo) ───────────────────────────
+cloudflared.exe
+cloudflared
+
+# ── Large files managed separately ───────────────────────────────────────────
+# datasets/raw/*.csv  — if too large for GitHub, use Git LFS
+# backend/ml_models/solar_model_bundle.pkl — commit normally (38 KB)
