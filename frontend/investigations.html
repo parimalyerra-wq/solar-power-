@@ -42,7 +42,7 @@
     <div class="page-heading d-flex justify-between align-center flex-wrap gap-1">
         <div>
             <h1>Investigation Logs</h1>
-            <p>Deviation events logged for investigation. Stored in MySQL (solar_monitoring_db) with automatic JSON fallback.</p>
+            <p>Track deviation alerts through provisional review, active investigation, operator notes, and resolution. <span id="storage-mode-label" class="text-mono">Checking storage mode…</span></p>
         </div>
         <button class="btn btn-primary" onclick="showCreateForm()">+ New log entry</button>
     </div>
@@ -50,92 +50,116 @@
     <!-- Create form (hidden by default) -->
     <div id="create-form-panel" class="panel mb-2" style="display:none;">
         <div class="panel-header">
-            <div class="panel-title">New Investigation Log</div>
+            <div>
+                <div class="panel-title">New Investigation Log</div>
+                <div class="panel-sub">Create a provisional investigation with verified measurements</div>
+            </div>
             <button class="btn btn-secondary btn-sm" onclick="hideCreateForm()">Cancel</button>
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.75rem;">
+        <div class="kpi-grid kpi-grid-3 mb-1">
             <div class="form-group">
-                <label class="form-label">Plant ID</label>
-                <select id="new-plant-id" class="form-control">
-                    <option value="4135001">4135001 (Plant 1)</option>
+                <label class="form-label" for="new-plant-id">Plant ID</label>
+                <select id="new-plant-id" class="form-control" onchange="syncDefaultThreshold()">
                     <option value="4136001">4136001 (Plant 2)</option>
+                    <option value="4135001">4135001 (Plant 1)</option>
                 </select>
             </div>
             <div class="form-group">
-                <label class="form-label">Timestamp</label>
-                <input type="text" id="new-timestamp" class="form-control font-mono" placeholder="YYYY-MM-DD HH:MM:SS">
+                <label class="form-label" for="new-timestamp">Timestamp <small>(YYYY-MM-DD HH:MM:SS)</small></label>
+                <input type="text" id="new-timestamp" class="form-control font-mono" value="2020-06-17 13:45:00" placeholder="YYYY-MM-DD HH:MM:SS">
             </div>
             <div class="form-group">
-                <label class="form-label">Deviation Type</label>
+                <label class="form-label" for="new-deviation-type">Deviation Type</label>
                 <select id="new-deviation-type" class="form-control">
-                    <option>UNDERPERFORMANCE</option>
-                    <option>ABOVE_EXPECTED</option>
+                    <option value="UNDERPERFORMANCE">UNDERPERFORMANCE</option>
+                    <option value="ABOVE_EXPECTED">ABOVE_EXPECTED</option>
+                    <option value="NOMINAL">NOMINAL</option>
                 </select>
             </div>
             <div class="form-group">
-                <label class="form-label">Actual kW</label>
-                <input type="number" step="0.01" id="new-actual-kw" class="form-control font-mono" placeholder="e.g. 1743.61">
+                <label class="form-label" for="new-actual-kw">Actual kW</label>
+                <input type="number" step="0.01" min="0" id="new-actual-kw" class="form-control font-mono" placeholder="e.g. 1743.61" oninput="syncAbsError()">
             </div>
             <div class="form-group">
-                <label class="form-label">Predicted kW</label>
-                <input type="number" step="0.01" id="new-predicted-kw" class="form-control font-mono">
+                <label class="form-label" for="new-predicted-kw">Predicted kW</label>
+                <input type="number" step="0.01" min="0" id="new-predicted-kw" class="form-control font-mono" placeholder="e.g. 13966.11" oninput="syncAbsError()">
             </div>
             <div class="form-group">
-                <label class="form-label">Absolute Error kW</label>
-                <input type="number" step="0.01" id="new-abs-error" class="form-control font-mono">
+                <label class="form-label" for="new-abs-error">Absolute Error kW</label>
+                <input type="number" step="0.01" min="0" id="new-abs-error" class="form-control font-mono">
             </div>
             <div class="form-group">
-                <label class="form-label">Threshold kW</label>
-                <input type="number" step="0.01" id="new-threshold" class="form-control font-mono" value="4673.13">
+                <label class="form-label" for="new-threshold">Threshold kW</label>
+                <input type="number" step="0.01" min="0.01" id="new-threshold" class="form-control font-mono" value="4673.13">
             </div>
             <div class="form-group">
-                <label class="form-label">Irradiation (kW/m²)</label>
-                <input type="number" step="0.0001" id="new-irradiation" class="form-control font-mono">
+                <label class="form-label" for="new-irradiation">Irradiation (kW/m²)</label>
+                <input type="number" step="0.0001" min="0" max="1.5" id="new-irradiation" class="form-control font-mono" value="0.5789">
             </div>
             <div class="form-group">
-                <label class="form-label">Zero Inverters</label>
-                <input type="number" id="new-zero-inverters" class="form-control font-mono" value="0">
+                <label class="form-label" for="new-zero-inverters">Zero Inverters</label>
+                <input type="number" min="0" id="new-zero-inverters" class="form-control font-mono" value="0">
             </div>
             <div class="form-group">
-                <label class="form-label">Module Temp (°C)</label>
-                <input type="number" step="0.01" id="new-module-temp" class="form-control font-mono">
+                <label class="form-label" for="new-module-temp">Module Temp (°C)</label>
+                <input type="number" step="0.01" id="new-module-temp" class="form-control font-mono" value="40.46">
             </div>
             <div class="form-group">
-                <label class="form-label">Ambient Temp (°C)</label>
-                <input type="number" step="0.01" id="new-ambient-temp" class="form-control font-mono">
+                <label class="form-label" for="new-ambient-temp">Ambient Temp (°C)</label>
+                <input type="number" step="0.01" id="new-ambient-temp" class="form-control font-mono" value="28.73">
             </div>
             <div class="form-group">
-                <label class="form-label">Verification Status</label>
+                <label class="form-label" for="new-verification">Investigation Status</label>
                 <select id="new-verification" class="form-control">
-                    <option>UNDER_REVIEW</option>
-                    <option>CONFIRMED_CURTAILMENT</option>
-                    <option>CONFIRMED_INVERTER_OUTAGE</option>
-                    <option>CONFIRMED_STRING_DEGRADATION</option>
-                    <option>CONFIRMED_THERMAL_TRANSIENT</option>
-                    <option>DISMISSED</option>
+                    <option value="PENDING_OPERATOR_REVIEW">PENDING_OPERATOR_REVIEW</option>
+                    <option value="IN_PROGRESS">IN_PROGRESS</option>
+                    <option value="RESOLVED">RESOLVED</option>
+                    <option value="CONFIRMED_CURTAILMENT">CONFIRMED_CURTAILMENT</option>
+                    <option value="CONFIRMED_INVERTER_OUTAGE">CONFIRMED_INVERTER_OUTAGE</option>
+                    <option value="CONFIRMED_STRING_DEGRADATION">CONFIRMED_STRING_DEGRADATION</option>
+                    <option value="CONFIRMED_THERMAL_TRANSIENT">CONFIRMED_THERMAL_TRANSIENT</option>
+                    <option value="DISMISSED">DISMISSED</option>
                 </select>
             </div>
         </div>
         <div class="form-group">
-            <label class="form-label">Investigator Role</label>
-            <input type="text" id="new-investigator" class="form-control" placeholder="e.g. Senior Grid Integration Specialist">
+            <label class="form-label" for="new-investigator">Investigator Role</label>
+            <input type="text" id="new-investigator" class="form-control" value="Solar Plant Operator" placeholder="e.g. Solar Plant Operator">
         </div>
         <div class="form-group">
-            <label class="form-label">Weather Association</label>
+            <label class="form-label" for="new-weather-assoc">Weather Association</label>
             <input type="text" id="new-weather-assoc" class="form-control" placeholder="Brief weather context for this deviation">
         </div>
         <div class="form-group">
-            <label class="form-label">Supporting Evidence</label>
-            <textarea id="new-evidence" class="form-control" rows="3" placeholder="Describe the supporting evidence…"></textarea>
+            <label class="form-label" for="new-evidence">Supporting Evidence</label>
+            <textarea id="new-evidence" class="form-control" rows="2" placeholder="Describe observed telemetry and threshold exceedance…"></textarea>
         </div>
-        <button class="btn btn-primary" onclick="createInvestigation()">Save log entry</button>
+        <div class="form-group">
+            <label class="form-label" for="new-notes">Operator Notes <small>(optional)</small></label>
+            <textarea id="new-notes" class="form-control" rows="2" placeholder="Initial operator observations or next steps…"></textarea>
+        </div>
+        <button class="btn btn-primary" id="btn-create-log" onclick="createInvestigation()">Save log entry</button>
     </div>
 
     <!-- Investigations table -->
     <div class="panel">
         <div class="panel-header">
-            <div class="panel-title">All Investigation Logs</div>
-            <button class="btn btn-secondary btn-sm" onclick="loadInvestigations()">Refresh</button>
+            <div>
+                <div class="panel-title">All Investigation Logs</div>
+                <div class="panel-sub" id="logs-count-sub">Loading records…</div>
+            </div>
+            <div class="d-flex gap-1 align-center flex-wrap">
+                <select id="filter-status" class="form-control" style="width:auto;font-size:.8125rem;" onchange="renderInvestigationsTable()">
+                    <option value="ALL">All statuses</option>
+                    <option value="PENDING_OPERATOR_REVIEW">Pending Operator Review</option>
+                    <option value="IN_PROGRESS">In Progress</option>
+                    <option value="RESOLVED">Resolved</option>
+                    <option value="CONFIRMED_INVERTER_OUTAGE">Confirmed Inverter Outage</option>
+                    <option value="CONFIRMED_CURTAILMENT">Confirmed Curtailment</option>
+                    <option value="DISMISSED">Dismissed</option>
+                </select>
+                <button class="btn btn-secondary btn-sm" onclick="loadInvestigations()">Refresh</button>
+            </div>
         </div>
         <div class="table-container">
             <table>
@@ -144,50 +168,71 @@
                         <th>ID</th>
                         <th>Timestamp</th>
                         <th>Plant</th>
-                        <th>Actual kW</th>
-                        <th>Predicted kW</th>
-                        <th>Error kW</th>
-                        <th>Type</th>
+                        <th class="text-right">Actual (kW)</th>
+                        <th class="text-right">Predicted (kW)</th>
+                        <th class="text-right">Error (kW)</th>
                         <th>Status</th>
-                        <th>Role</th>
+                        <th>Role &amp; Notes</th>
                         <th>Actions</th>
                     </tr>
                 </thead>
                 <tbody id="investigations-table-body">
-                    <tr><td colspan="10" class="loading">Loading investigation logs…</td></tr>
+                    <tr><td colspan="9" class="loading">Loading investigation logs…</td></tr>
                 </tbody>
             </table>
         </div>
     </div>
 
-    <!-- Edit modal -->
-    <div id="edit-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:200;display:none;align-items:center;justify-content:center;padding:1rem;">
-        <div style="background:var(--surface);border-radius:var(--radius-lg);padding:1.5rem;max-width:500px;width:100%;box-shadow:var(--shadow-md);max-height:90vh;overflow-y:auto;">
+    <!-- Details Modal -->
+    <div id="details-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.38);z-index:210;align-items:center;justify-content:center;padding:1rem;">
+        <div style="background:var(--surface);border-radius:var(--radius-lg);padding:1.5rem;max-width:640px;width:100%;box-shadow:var(--shadow-md);max-height:90vh;overflow-y:auto;">
+            <div class="d-flex justify-between align-center mb-2">
+                <strong>Investigation Log #<span id="detail-id"></span></strong>
+                <button class="btn btn-secondary btn-sm" onclick="closeDetailsModal()">×</button>
+            </div>
+            <div id="detail-content"></div>
+            <div class="d-flex gap-1 mt-2">
+                <button class="btn btn-primary btn-sm" onclick="editFromDetails()">Edit / Update Status</button>
+                <button class="btn btn-secondary btn-sm" onclick="closeDetailsModal()">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Modal -->
+    <div id="edit-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.38);z-index:220;align-items:center;justify-content:center;padding:1rem;">
+        <div style="background:var(--surface);border-radius:var(--radius-lg);padding:1.5rem;max-width:540px;width:100%;box-shadow:var(--shadow-md);max-height:90vh;overflow-y:auto;">
             <div class="d-flex justify-between align-center mb-2">
                 <strong>Update Investigation Log #<span id="edit-id"></span></strong>
                 <button class="btn btn-secondary btn-sm" onclick="closeEditModal()">×</button>
             </div>
             <div class="form-group">
-                <label class="form-label">Verification Status</label>
+                <label class="form-label" for="edit-verification">Investigation Status</label>
                 <select id="edit-verification" class="form-control">
-                    <option>UNDER_REVIEW</option>
-                    <option>CONFIRMED_CURTAILMENT</option>
-                    <option>CONFIRMED_INVERTER_OUTAGE</option>
-                    <option>CONFIRMED_STRING_DEGRADATION</option>
-                    <option>CONFIRMED_THERMAL_TRANSIENT</option>
-                    <option>DISMISSED</option>
+                    <option value="PENDING_OPERATOR_REVIEW">PENDING_OPERATOR_REVIEW</option>
+                    <option value="IN_PROGRESS">IN_PROGRESS</option>
+                    <option value="RESOLVED">RESOLVED</option>
+                    <option value="UNDER_REVIEW">UNDER_REVIEW</option>
+                    <option value="CONFIRMED_CURTAILMENT">CONFIRMED_CURTAILMENT</option>
+                    <option value="CONFIRMED_INVERTER_OUTAGE">CONFIRMED_INVERTER_OUTAGE</option>
+                    <option value="CONFIRMED_STRING_DEGRADATION">CONFIRMED_STRING_DEGRADATION</option>
+                    <option value="CONFIRMED_THERMAL_TRANSIENT">CONFIRMED_THERMAL_TRANSIENT</option>
+                    <option value="DISMISSED">DISMISSED</option>
                 </select>
             </div>
             <div class="form-group">
-                <label class="form-label">Investigator Role</label>
+                <label class="form-label" for="edit-investigator">Investigator Role</label>
                 <input type="text" id="edit-investigator" class="form-control">
             </div>
             <div class="form-group">
-                <label class="form-label">Supporting Evidence</label>
+                <label class="form-label" for="edit-evidence">Supporting Evidence</label>
                 <textarea id="edit-evidence" class="form-control" rows="3"></textarea>
             </div>
+            <div class="form-group">
+                <label class="form-label" for="edit-notes">Operator Notes</label>
+                <textarea id="edit-notes" class="form-control" rows="3" placeholder="Record inspection findings, field checks, and resolution summary…"></textarea>
+            </div>
             <div class="d-flex gap-1">
-                <button class="btn btn-primary" onclick="submitEdit()">Save changes</button>
+                <button class="btn btn-primary" id="btn-submit-edit" onclick="submitEdit()">Save changes</button>
                 <button class="btn btn-secondary" onclick="closeEditModal()">Cancel</button>
             </div>
         </div>
@@ -202,91 +247,225 @@
 
 <script src="/static/services/api.js"></script>
 <script>
+let investigationsCache = [];
 let editingId = null;
+let viewingId = null;
 
 const statusColour = {
-    UNDER_REVIEW:                  "badge-amber",
-    CONFIRMED_CURTAILMENT:         "badge-blue",
-    CONFIRMED_INVERTER_OUTAGE:     "badge-red",
-    CONFIRMED_STRING_DEGRADATION:  "badge-red",
-    CONFIRMED_THERMAL_TRANSIENT:   "badge-amber",
-    DISMISSED:                     "badge-grey",
+    PENDING_OPERATOR_REVIEW:      "badge-amber",
+    IN_PROGRESS:                  "badge-blue",
+    RESOLVED:                     "badge-green",
+    UNDER_REVIEW:                 "badge-amber",
+    CONFIRMED_CURTAILMENT:        "badge-blue",
+    CONFIRMED_INVERTER_OUTAGE:    "badge-red",
+    CONFIRMED_STRING_DEGRADATION: "badge-red",
+    CONFIRMED_THERMAL_TRANSIENT:  "badge-amber",
+    DISMISSED:                    "badge-grey",
 };
 
+function syncDefaultThreshold() {
+    const pid = document.getElementById("new-plant-id").value;
+    document.getElementById("new-threshold").value = pid === "4135001" ? "2168.70" : "4673.13";
+}
+
+function syncAbsError() {
+    const a = Number(document.getElementById("new-actual-kw").value);
+    const p = Number(document.getElementById("new-predicted-kw").value);
+    if (Number.isFinite(a) && Number.isFinite(p) && document.getElementById("new-actual-kw").value !== "" && document.getElementById("new-predicted-kw").value !== "") {
+        document.getElementById("new-abs-error").value = Math.abs(a - p).toFixed(2);
+    }
+}
+
 async function loadInvestigations() {
+    const tbody = document.getElementById("investigations-table-body");
     try {
-        const data  = await apiGetInvestigations();
-        const tbody = document.getElementById("investigations-table-body");
-        if (!data.length) {
-            tbody.innerHTML = `<tr><td colspan="10" class="loading">No investigation logs found.</td></tr>`;
-            return;
+        const data = await apiGetInvestigations();
+        investigationsCache = Array.isArray(data) ? data : [];
+
+        const first = investigationsCache[0];
+        const storageEl = document.getElementById("storage-mode-label");
+        if (first && first.persistent) {
+            storageEl.textContent = "Active storage: MySQL (persistent)";
+            storageEl.style.color = "var(--accent)";
+        } else {
+            storageEl.textContent = "Active storage: JSON fallback (temporary / non-persistent)";
+            storageEl.style.color = "var(--warn)";
         }
-        tbody.innerHTML = data.map(r => `
+
+        renderInvestigationsTable();
+    } catch (e) {
+        tbody.innerHTML = `
+            <tr><td colspan="9">
+                <div class="error-state">
+                    <span>Error loading investigation logs: ${escapeHtml(e.message)}</span>
+                    <button class="btn btn-secondary btn-sm" onclick="loadInvestigations()">Retry</button>
+                </div>
+            </td></tr>`;
+    }
+}
+
+function renderInvestigationsTable() {
+    const filter = document.getElementById("filter-status").value;
+    const rows   = filter === "ALL"
+        ? investigationsCache
+        : investigationsCache.filter(r => r.verification_status === filter);
+
+    document.getElementById("logs-count-sub").textContent =
+        `Showing ${rows.length} of ${investigationsCache.length} investigation records`;
+
+    const tbody = document.getElementById("investigations-table-body");
+    if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="9" class="empty-state">No investigation logs match the selected filter.</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = rows.map(r => {
+        const notePreview = r.operator_notes
+            ? `<div class="text-xs text-muted" style="max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(r.operator_notes)}">${escapeHtml(r.operator_notes)}</div>`
+            : `<div class="text-xs text-light">No notes yet</div>`;
+        return `
             <tr>
                 <td class="text-mono text-muted">#${r.id}</td>
-                <td class="text-mono">${r.timestamp_recorded}</td>
+                <td class="text-mono">${escapeHtml(r.timestamp_recorded)}</td>
                 <td>${r.plant_id}</td>
-                <td class="text-mono">${(r.actual_kw||0).toFixed(0)}</td>
-                <td class="text-mono">${(r.predicted_kw||0).toFixed(0)}</td>
-                <td class="text-mono text-red">${(r.abs_error_kw||0).toFixed(0)}</td>
-                <td><span class="badge ${r.deviation_type==='UNDERPERFORMANCE'?'badge-red':'badge-green'}">${r.deviation_type||'—'}</span></td>
-                <td><span class="badge ${statusColour[r.verification_status]||'badge-grey'}" style="font-size:.6rem;">${(r.verification_status||'').replace(/_/g,' ')}</span></td>
-                <td class="text-sm text-muted">${r.investigator_role||'—'}</td>
-                <td class="d-flex gap-1">
-                    <button class="btn btn-secondary btn-sm" onclick="openEditModal(${r.id},'${r.verification_status}','${(r.investigator_role||'').replace(/'/g,"\\'")}','${(r.supporting_evidence||'').replace(/'/g,"\\'").replace(/\n/g,' ')}')">Edit</button>
-                    <button class="btn btn-sm" style="background:var(--error-pale);color:var(--error);border:1px solid #fca5a5;" onclick="deleteInvestigation(${r.id})">Delete</button>
+                <td class="text-mono text-right">${formatNum(r.actual_kw, 1)}</td>
+                <td class="text-mono text-right">${formatNum(r.predicted_kw, 1)}</td>
+                <td class="text-mono text-right text-red">${formatNum(r.abs_error_kw, 1)}</td>
+                <td><span class="badge ${statusColour[r.verification_status] || 'badge-grey'}" style="font-size:.6rem;">${escapeHtml((r.verification_status || '').replace(/_/g, ' '))}</span></td>
+                <td>
+                    <div class="text-sm">${escapeHtml(r.investigator_role || '—')}</div>
+                    ${notePreview}
+                </td>
+                <td>
+                    <div class="d-flex gap-1">
+                        <button class="btn btn-secondary btn-sm" onclick="openDetailsModal(${r.id})">View</button>
+                        <button class="btn btn-secondary btn-sm" onclick="openEditModal(${r.id})">Edit</button>
+                        <button class="btn btn-danger btn-sm" onclick="deleteInvestigation(${r.id})">Delete</button>
+                    </div>
                 </td>
             </tr>
-        `).join("");
-    } catch (e) {
-        document.getElementById("investigations-table-body").innerHTML =
-            `<tr><td colspan="10" style="color:var(--error);padding:1.5rem;text-align:center;">Error: ${e.message}</td></tr>`;
-    }
+        `;
+    }).join("");
 }
 
 function showCreateForm() { document.getElementById("create-form-panel").style.display = "block"; }
 function hideCreateForm() { document.getElementById("create-form-panel").style.display = "none"; }
 
 async function createInvestigation() {
-    const payload = {
-        plant_id:            parseInt(document.getElementById("new-plant-id").value),
-        timestamp_recorded:  document.getElementById("new-timestamp").value,
-        irradiation:         parseFloat(document.getElementById("new-irradiation").value) || 0,
-        module_temp:         parseFloat(document.getElementById("new-module-temp").value) || 0,
-        ambient_temp:        parseFloat(document.getElementById("new-ambient-temp").value) || 0,
-        actual_kw:           parseFloat(document.getElementById("new-actual-kw").value) || 0,
-        predicted_kw:        parseFloat(document.getElementById("new-predicted-kw").value) || 0,
-        abs_error_kw:        parseFloat(document.getElementById("new-abs-error").value) || 0,
-        threshold_kw:        parseFloat(document.getElementById("new-threshold").value) || 4673.13,
-        deviation_type:      document.getElementById("new-deviation-type").value,
-        weather_association: document.getElementById("new-weather-assoc").value,
-        zero_inverters:      parseInt(document.getElementById("new-zero-inverters").value) || 0,
-        investigator_role:   document.getElementById("new-investigator").value,
-        supporting_evidence: document.getElementById("new-evidence").value,
-        verification_status: document.getElementById("new-verification").value,
+    const parseReq = (id) => {
+        const raw = document.getElementById(id).value.trim();
+        if (raw === "") return null;
+        const n = Number(raw);
+        return Number.isFinite(n) ? n : NaN;
     };
-    if (!payload.timestamp_recorded || !payload.investigator_role) {
-        showToast("Please fill in timestamp and investigator role.", "warning");
+
+    const actualKw    = parseReq("new-actual-kw");
+    const predictedKw = parseReq("new-predicted-kw");
+    const absErrKw    = parseReq("new-abs-error");
+    const threshKw    = parseReq("new-threshold");
+    const irrad       = parseReq("new-irradiation");
+    const modTemp     = parseReq("new-module-temp");
+    const ambTemp     = parseReq("new-ambient-temp");
+    const zeroInv     = parseReq("new-zero-inverters");
+
+    const ts          = document.getElementById("new-timestamp").value.trim();
+    const role        = document.getElementById("new-investigator").value.trim();
+    const weather     = document.getElementById("new-weather-assoc").value.trim();
+    const evidence    = document.getElementById("new-evidence").value.trim();
+    const notes       = document.getElementById("new-notes").value.trim();
+
+    if (!ts || !role || !weather || !evidence) {
+        showToast("Please fill in timestamp, investigator role, weather association, and supporting evidence.", "warning");
         return;
     }
+    if ([actualKw, predictedKw, absErrKw, threshKw, irrad, modTemp, ambTemp, zeroInv].some(v => v === null || Number.isNaN(v))) {
+        showToast("Please enter valid numeric values for all telemetry fields (0 is allowed where applicable).", "warning");
+        return;
+    }
+
+    const btn = document.getElementById("btn-create-log");
+    btn.disabled = true;
+    btn.textContent = "Saving…";
+
+    const payload = {
+        plant_id:            parseInt(document.getElementById("new-plant-id").value, 10),
+        timestamp_recorded:  ts,
+        irradiation:         irrad,
+        module_temp:         modTemp,
+        ambient_temp:        ambTemp,
+        actual_kw:           actualKw,
+        predicted_kw:        predictedKw,
+        abs_error_kw:        absErrKw,
+        threshold_kw:        threshKw,
+        deviation_type:      document.getElementById("new-deviation-type").value,
+        weather_association: weather,
+        zero_inverters:      Math.trunc(zeroInv),
+        investigator_role:   role,
+        supporting_evidence: evidence,
+        verification_status: document.getElementById("new-verification").value,
+        operator_notes:      notes,
+    };
+
     try {
         const data = await apiCreateInvestigation(payload);
-        showToast(`Log #${data.id} created`, "success");
+        showToast(`Created Log #${data.id} (${data.persistent ? "MySQL" : "JSON fallback"})`, "success");
         hideCreateForm();
-        loadInvestigations();
+        await loadInvestigations();
+        updateSystemStatusBadge();
     } catch (e) {
-        showToast(`Failed: ${e.message}`, "error");
+        showToast(`Failed to create log: ${e.message}`, "error");
+    } finally {
+        btn.disabled = false;
+        btn.textContent = "Save log entry";
     }
 }
 
-function openEditModal(id, status, role, evidence) {
-    editingId = id;
-    document.getElementById("edit-id").textContent         = id;
-    document.getElementById("edit-verification").value     = status;
-    document.getElementById("edit-investigator").value     = role;
-    document.getElementById("edit-evidence").value         = evidence;
-    document.getElementById("edit-modal").style.display    = "flex";
+function openDetailsModal(id) {
+    const r = investigationsCache.find(item => item.id === id);
+    if (!r) return;
+    viewingId = id;
+    document.getElementById("detail-id").textContent = id;
+    const pct = (isFiniteNum(r.predicted_kw) && r.predicted_kw > 0 && isFiniteNum(r.actual_kw))
+        ? `${(((r.actual_kw - r.predicted_kw) / r.predicted_kw) * 100).toFixed(1)}%`
+        : "—";
+
+    document.getElementById("detail-content").innerHTML = `
+        <div class="kpi-grid kpi-grid-3 mb-2">
+            <div class="details-box"><div class="text-xs text-muted">Plant / Timestamp</div><div class="text-mono">${r.plant_id}<br>${escapeHtml(r.timestamp_recorded)}</div></div>
+            <div class="details-box"><div class="text-xs text-muted">Actual vs Predicted</div><div class="text-mono">${formatNum(r.actual_kw, 1)} / ${formatNum(r.predicted_kw, 1)} kW<br>Err: ${formatNum(r.abs_error_kw, 1)} kW (${pct})</div></div>
+            <div class="details-box"><div class="text-xs text-muted">Status &amp; Storage</div><div><span class="badge ${statusColour[r.verification_status] || 'badge-grey'}">${escapeHtml((r.verification_status || '').replace(/_/g, ' '))}</span><div class="text-xs text-muted mt-1">${r.persistent ? 'MySQL (persistent)' : 'JSON fallback (temp)'}</div></div></div>
+        </div>
+        <div class="details-box mb-1"><strong>Environment:</strong> Irradiation ${formatNum(r.irradiation, 4)} kW/m² · Module ${formatNum(r.module_temp, 2)}°C · Ambient ${formatNum(r.ambient_temp, 2)}°C · Threshold ${formatNum(r.threshold_kw, 2)} kW · Zero Inverters: ${r.zero_inverters}</div>
+        <div class="details-box mb-1"><strong>Weather Association:</strong> ${escapeHtml(r.weather_association)}</div>
+        <div class="details-box mb-1"><strong>Supporting Evidence:</strong> ${escapeHtml(r.supporting_evidence)}</div>
+        <div class="details-box"><strong>Operator Notes:</strong> ${r.operator_notes ? escapeHtml(r.operator_notes) : '<span class="text-muted">None recorded yet.</span>'}</div>
+    `;
+    document.getElementById("details-modal").style.display = "flex";
 }
+
+function closeDetailsModal() {
+    viewingId = null;
+    document.getElementById("details-modal").style.display = "none";
+}
+
+function editFromDetails() {
+    const id = viewingId;
+    closeDetailsModal();
+    if (id !== null) openEditModal(id);
+}
+
+function openEditModal(id) {
+    const r = investigationsCache.find(item => item.id === id);
+    if (!r) return;
+    editingId = id;
+    document.getElementById("edit-id").textContent       = id;
+    document.getElementById("edit-verification").value   = r.verification_status || "PENDING_OPERATOR_REVIEW";
+    document.getElementById("edit-investigator").value   = r.investigator_role || "";
+    document.getElementById("edit-evidence").value       = r.supporting_evidence || "";
+    document.getElementById("edit-notes").value          = r.operator_notes || "";
+    document.getElementById("edit-modal").style.display  = "flex";
+}
+
 function closeEditModal() {
     editingId = null;
     document.getElementById("edit-modal").style.display = "none";
@@ -294,18 +473,27 @@ function closeEditModal() {
 
 async function submitEdit() {
     if (!editingId) return;
+    const btn = document.getElementById("btn-submit-edit");
+    btn.disabled = true;
+    btn.textContent = "Saving…";
+
     const payload = {
         verification_status: document.getElementById("edit-verification").value,
-        investigator_role:   document.getElementById("edit-investigator").value,
-        supporting_evidence: document.getElementById("edit-evidence").value,
+        investigator_role:   document.getElementById("edit-investigator").value.trim(),
+        supporting_evidence: document.getElementById("edit-evidence").value.trim(),
+        operator_notes:      document.getElementById("edit-notes").value.trim(),
     };
+
     try {
         await apiUpdateInvestigation(editingId, payload);
         showToast(`Log #${editingId} updated`, "success");
         closeEditModal();
-        loadInvestigations();
+        await loadInvestigations();
     } catch (e) {
         showToast(`Update failed: ${e.message}`, "error");
+    } finally {
+        btn.disabled = false;
+        btn.textContent = "Save changes";
     }
 }
 
@@ -314,12 +502,14 @@ async function deleteInvestigation(id) {
     try {
         await apiDeleteInvestigation(id);
         showToast(`Log #${id} deleted`, "success");
-        loadInvestigations();
+        await loadInvestigations();
+        updateSystemStatusBadge();
     } catch (e) {
         showToast(`Delete failed: ${e.message}`, "error");
     }
 }
 
+window.onBackendReconnected = () => { loadInvestigations(); };
 document.addEventListener("DOMContentLoaded", loadInvestigations);
 </script>
 </body>

@@ -3,9 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Research & Model Metrics — Solar Power Plant Monitor</title>
+    <title>Research &amp; Model Metrics — Solar Power Plant Monitor</title>
     <link rel="stylesheet" href="/static/styles/main.css">
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 </head>
 <body>
 
@@ -40,8 +41,32 @@
 <div class="page-wrapper">
 
     <div class="page-heading">
-        <h1>Model Methodology &amp; Metrics</h1>
-        <p>Technical reference for the SVR calibration model — features, evaluation results, and anomaly thresholds derived from the solar dataset.</p>
+        <h1>Model Methodology &amp; Empirical Evaluation</h1>
+        <p>Technical documentation of the Support Vector Regression (SVR) pipeline, chronological train/calibration/test split, live-computed test metrics, and model limitations.</p>
+    </div>
+
+    <!-- Live Unseen Test KPIs -->
+    <div class="kpi-grid kpi-grid-4 mb-2">
+        <div class="kpi-card">
+            <div class="kpi-label">Unseen Test MAE</div>
+            <div class="kpi-value" id="kpi-unseen-mae">—</div>
+            <div class="kpi-sub">Mean Absolute Error (kW)</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">Unseen Test RMSE</div>
+            <div class="kpi-value" id="kpi-unseen-rmse">—</div>
+            <div class="kpi-sub">Root Mean Squared Error (kW)</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">Unseen Test R²</div>
+            <div class="kpi-value accent" id="kpi-unseen-r2">—</div>
+            <div class="kpi-sub" id="kpi-unseen-n">Combined 669 test rows</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">Plant 1 / Plant 2 R²</div>
+            <div class="kpi-value" id="kpi-plant-r2" style="font-size:1.35rem;">—</div>
+            <div class="kpi-sub">Live unseen per-plant fit</div>
+        </div>
     </div>
 
     <div class="two-col">
@@ -49,11 +74,11 @@
         <!-- Model overview -->
         <div class="panel">
             <div class="panel-header">
-                <div class="panel-title">Model Configuration</div>
+                <div class="panel-title">Model Configuration &amp; Split</div>
             </div>
             <table>
                 <tbody id="model-config-body">
-                    <tr><td class="text-muted" style="width:40%">Loading…</td></tr>
+                    <tr><td class="text-muted">Loading…</td></tr>
                 </tbody>
             </table>
         </div>
@@ -61,8 +86,10 @@
         <!-- Features list -->
         <div class="panel">
             <div class="panel-header">
-                <div class="panel-title">9 Input Features</div>
-                <div class="panel-sub">In the exact order presented to the model</div>
+                <div>
+                    <div class="panel-title">9 Engineered Input Features</div>
+                    <div class="panel-sub">Standardized via StandardScaler in exact training order</div>
+                </div>
             </div>
             <div id="features-list" class="feature-grid">
                 <div class="loading">Loading…</div>
@@ -71,25 +98,55 @@
 
     </div>
 
+    <!-- Actual vs Predicted Chart on Unseen Test Period -->
+    <div class="section-gap">
+        <div class="chart-container">
+            <div class="d-flex justify-between align-center flex-wrap gap-1 mb-1">
+                <div>
+                    <div class="chart-title" style="margin-bottom:0.15rem;" id="research-chart-title">
+                        Actual vs Predicted AC Power — Unseen Chronological Test Set
+                    </div>
+                    <div class="text-xs text-muted" id="research-chart-sub">
+                        Loading unseen test series…
+                    </div>
+                </div>
+                <div class="d-flex align-center gap-1">
+                    <label for="research-plant-select" class="text-xs text-muted">Plant:</label>
+                    <select id="research-plant-select" class="form-control" style="width:auto;font-size:.8125rem;" onchange="loadResearchChart()">
+                        <option value="4135001">Plant 1 (4135001)</option>
+                        <option value="4136001">Plant 2 (4136001)</option>
+                    </select>
+                </div>
+            </div>
+            <div id="research-chart-error" style="display:none;" class="error-state mb-1"></div>
+            <div class="chart-canvas-wrap">
+                <canvas id="researchChart"></canvas>
+            </div>
+        </div>
+    </div>
+
     <!-- Evaluation metrics -->
     <div class="panel section-gap">
         <div class="panel-header">
-            <div class="panel-title">Evaluation Metrics</div>
-            <div class="panel-sub">All metrics computed from the trained SVR calibration model</div>
+            <div>
+                <div class="panel-title">Evaluation Metrics Breakdown</div>
+                <div class="panel-sub">Unseen chronological metrics are computed live from the held-out test set (&gt; 2020-06-11 10:00)</div>
+            </div>
         </div>
         <div class="table-container">
             <table>
                 <thead>
                     <tr>
                         <th>Evaluation Set</th>
-                        <th>MAE (kW)</th>
-                        <th>RMSE (kW)</th>
-                        <th>R²</th>
-                        <th>Description</th>
+                        <th class="text-right">Rows</th>
+                        <th class="text-right">MAE (kW)</th>
+                        <th class="text-right">RMSE (kW)</th>
+                        <th class="text-right">R²</th>
+                        <th>Notes</th>
                     </tr>
                 </thead>
                 <tbody id="metrics-body">
-                    <tr><td colspan="5" class="loading">Loading metrics…</td></tr>
+                    <tr><td colspan="6" class="loading">Loading metrics…</td></tr>
                 </tbody>
             </table>
         </div>
@@ -98,34 +155,49 @@
     <!-- Anomaly thresholds -->
     <div class="panel section-gap">
         <div class="panel-header">
-            <div class="panel-title">Anomaly Detection Thresholds</div>
-            <div class="panel-sub">95th-percentile absolute residual error per plant — derived from training distribution</div>
+            <div>
+                <div class="panel-title">Calibrated 95th-Percentile Anomaly Thresholds</div>
+                <div class="panel-sub">Derived strictly from the calibration split (prior to 2020-06-11 10:00) to avoid test leakage</div>
+            </div>
         </div>
         <div class="kpi-grid kpi-grid-2">
             <div class="kpi-card">
-                <div class="kpi-label">Plant 1 — ID 4135001 (enc: 0)</div>
+                <div class="kpi-label">Plant 1 — ID 4135001 (PLANT_ENC = 0)</div>
                 <div class="kpi-value accent" id="thresh-p1">— kW</div>
-                <div class="kpi-sub">If |actual − predicted| exceeds this, the event is flagged</div>
+                <div class="kpi-sub">95th-percentile calibration residual; flags extreme deviations without premature fault diagnosis</div>
             </div>
             <div class="kpi-card">
-                <div class="kpi-label">Plant 2 — ID 4136001 (enc: 1)</div>
+                <div class="kpi-label">Plant 2 — ID 4136001 (PLANT_ENC = 1)</div>
                 <div class="kpi-value warn" id="thresh-p2">— kW</div>
-                <div class="kpi-sub">If |actual − predicted| exceeds this, the event is flagged</div>
+                <div class="kpi-sub">95th-percentile calibration residual; accounts for Plant 2's higher capacity (~29 MW peak)</div>
             </div>
         </div>
     </div>
 
-    <!-- Problem statement -->
-    <div class="panel section-gap">
-        <div class="panel-header">
-            <div class="panel-title">Problem Statement</div>
+    <!-- Strengths & Limitations -->
+    <div class="two-col section-gap">
+        <div class="panel">
+            <div class="panel-header">
+                <div class="panel-title">Model Strengths</div>
+            </div>
+            <ul class="callout-list">
+                <li><strong>Leakage-free chronological validation:</strong> Training, threshold calibration, and final testing are strictly separated in time (cutoff <code>2020-06-11 10:00:00</code>).</li>
+                <li><strong>Non-linear physics capture:</strong> RBF-kernel SVR inside <code>TransformedTargetRegressor</code> captures coupled irradiance, module temperature, and diurnal cyclical patterns (<code>R² = 0.993</code> on unseen Plant 1).</li>
+                <li><strong>Plant-specific calibration:</strong> Separate 95th-percentile thresholds reflect the different generation scales of Plant 1 and Plant 2.</li>
+                <li><strong>Evidence-first flagging:</strong> Threshold exceedance triggers a provisional operator investigation rather than claiming an unverified hardware failure.</li>
+            </ul>
         </div>
-        <p class="text-sm" style="line-height:1.7;color:var(--text);">
-            Develop a regression model that predicts solar power output using environmental and generation measurements, compares actual generation with predicted generation, and identifies significant deviations to investigate possible associations with weather, time of day, or unusual readings.
-        </p>
-        <p class="text-sm mt-1" style="line-height:1.7;color:var(--text-muted);">
-            The model target is <strong>AC_POWER_PLANT</strong> — the aggregate AC output across all inverters at a plant for each 15-minute interval. Features are engineered from raw sensor measurements including irradiance, temperature, and timestamp cyclical encoding. The 95th-percentile threshold is used as a statistically grounded anomaly boundary rather than a fixed engineering limit.
-        </p>
+        <div class="panel">
+            <div class="panel-header">
+                <div class="panel-title">Model Limitations</div>
+            </div>
+            <ul class="callout-list">
+                <li><strong>Unmodeled operational events:</strong> Lower Plant 2 unseen <code>R² (0.800)</code> reflects real curtailment and multi-inverter outages in the test week that environmental sensors alone cannot predict.</li>
+                <li><strong>Missing environmental covariates:</strong> Dataset lacks cloud-motion imagery, panel soiling index, shading masks, and wind speed during training.</li>
+                <li><strong>Daytime-only training domain:</strong> Trained on daytime intervals; night-time irradiance (<code>0 kW/m²</code>) is outside normal generation regimes.</li>
+                <li><strong>Plant 1 telemetry granularity:</strong> Per-inverter CSV readings are only available for Plant 2 (<code>4136001</code>), limiting Plant 1 drilldown to plant-level totals.</li>
+            </ul>
+        </div>
     </div>
 
 </div>
@@ -137,66 +209,149 @@
 
 <script src="/static/services/api.js"></script>
 <script>
+let researchChartInstance = null;
+
 async function loadMetrics() {
     try {
-        const res  = await fetch(`${API_BASE}/api/metrics`);
-        if (!res.ok) throw new Error("Failed to load metrics");
-        const data = await res.json();
-        const m    = data.metrics || {};
+        const data   = await apiGetMetrics();
+        const m      = data.metrics || {};
+        const unseen = m.unseen_chronological_test || {};
+        const p1     = unseen.per_plant?.["4135001"];
+        const p2     = unseen.per_plant?.["4136001"];
 
-        // Model config
+        document.getElementById("kpi-unseen-mae").textContent  = isFiniteNum(unseen.mae) ? `${unseen.mae.toFixed(1)} kW` : "—";
+        document.getElementById("kpi-unseen-rmse").textContent = isFiniteNum(unseen.rmse) ? `${unseen.rmse.toFixed(1)} kW` : "—";
+        document.getElementById("kpi-unseen-r2").textContent   = isFiniteNum(unseen.r2) ? unseen.r2.toFixed(3) : "—";
+        document.getElementById("kpi-unseen-n").textContent    = unseen.records ? `Live-computed on ${unseen.records} unseen rows` : "Unseen chronological test";
+        document.getElementById("kpi-plant-r2").textContent    = (p1 && p2) ? `${p1.r2.toFixed(3)} / ${p2.r2.toFixed(3)}` : "—";
+
         document.getElementById("model-config-body").innerHTML = `
-            <tr><td class="text-muted">Model Type</td><td>${data.model_name}</td></tr>
-            <tr><td class="text-muted">Target Variable</td><td class="text-mono">${data.target}</td></tr>
-            <tr><td class="text-muted">Plant 1 Encoding</td><td class="text-mono">ID 4135001 → 0</td></tr>
-            <tr><td class="text-muted">Plant 2 Encoding</td><td class="text-mono">ID 4136001 → 1</td></tr>
-            <tr><td class="text-muted">Training Cutoff</td><td class="text-mono">2020-06-11 10:00:00</td></tr>
-            <tr><td class="text-muted">Unseen Test Period</td><td class="text-mono">2020-06-11 10:15 → 06-17 18:30</td></tr>
+            <tr><td class="text-muted">Model Architecture</td><td>${escapeHtml(data.model_name)} (RBF SVR, C=10)</td></tr>
+            <tr><td class="text-muted">Target Variable</td><td class="text-mono">${escapeHtml(data.target)}</td></tr>
+            <tr><td class="text-muted">Plant Mapping</td><td class="text-mono">4135001 → 0 · 4136001 → 1</td></tr>
+            <tr><td class="text-muted">Training + Calibration Cutoff</td><td class="text-mono">${escapeHtml(unseen.training_cutoff || "2020-06-11 10:00:00")} (${unseen.train_records ?? 2208} rows)</td></tr>
+            <tr><td class="text-muted">Unseen Test Period</td><td class="text-mono">${escapeHtml(unseen.evaluation_period || "2020-06-11 10:15:00 to 2020-06-17 18:30:00")}</td></tr>
+            <tr><td class="text-muted">Live Verification</td><td>${data.live_evaluation_available ? '<span class="badge badge-green">Computed from test CSV</span>' : '<span class="badge badge-red">Dataset unavailable</span>'}</td></tr>
         `;
 
-        // Features grid
-        document.getElementById("features-list").innerHTML = data.features.map((f, i) => `
+        document.getElementById("features-list").innerHTML = (data.features || []).map((f, i) => `
             <div class="feature-cell">
-                <span class="fc-name">#${i+1} </span>
-                <span class="fc-value">${f}</span>
+                <span class="fc-name">#${i + 1} </span>
+                <span class="fc-value">${escapeHtml(f)}</span>
             </div>
         `).join("");
 
-        // Anomaly thresholds
         document.getElementById("thresh-p1").textContent =
-            `${(data.anomaly_thresholds_95th[0] || 2168.70).toFixed(2)} kW`;
+            `${Number(data.anomaly_thresholds_95th?.[0] ?? 2168.70).toFixed(2)} kW`;
         document.getElementById("thresh-p2").textContent =
-            `${(data.anomaly_thresholds_95th[1] || 4673.13).toFixed(2)} kW`;
+            `${Number(data.anomaly_thresholds_95th?.[1] ?? 4673.13).toFixed(2)} kW`;
 
-        // Metrics table
         const rows = [
-            ["Validation — held-out days",        m.validation, ""],
-            ["Unseen chronological test",          m.unseen_chronological_test, "2020-06-11 → 06-17"],
-            ["Chronological time model test",      m.chronological_time_model_test, ""],
-            ["Day-split unseen test (all plants)", m.day_split_unseen_test, ""],
-            ["Day-split Plant 1 only",             m.day_split_unseen_test?.plant_4135001, "Plant 4135001"],
-            ["Day-split Plant 2 only",             m.day_split_unseen_test?.plant_4136001, "Plant 4136001"],
+            ["Unseen chronological test (combined, live)", unseen.records, unseen, unseen.description],
+            ["Unseen chronological test — Plant 1 (live)", p1?.records, p1, "Plant 4135001 only (post-cutoff)"],
+            ["Unseen chronological test — Plant 2 (live)", p2?.records, p2, "Plant 4136001 only (includes curtailment/outage events)"],
+            ["Held-out day validation (reference)", null, m.validation, m.validation?.description],
+            ["Chronological initial model test (reference)", null, m.chronological_time_model_test, m.chronological_time_model_test?.description],
+            ["Random day-split test (reference)", null, m.day_split_unseen_test, m.day_split_unseen_test?.description],
         ];
-        const fmt = v => (v !== undefined && v !== null) ? Number(v).toFixed(3) : "—";
-        document.getElementById("metrics-body").innerHTML = rows.map(([label, obj, desc]) => `
+        const fmt = (v, d = 3) => (v !== undefined && v !== null && Number.isFinite(Number(v))) ? Number(v).toFixed(d) : "—";
+
+        document.getElementById("metrics-body").innerHTML = rows.map(([label, n, obj, desc]) => `
             <tr>
-                <td>${label}</td>
-                <td class="text-mono">${fmt(obj?.mae || obj?.exact_mae)}</td>
-                <td class="text-mono">${fmt(obj?.rmse || obj?.exact_rmse)}</td>
-                <td class="text-mono text-green">${fmt(obj?.r2 || obj?.exact_r2)}</td>
-                <td class="text-muted text-sm">${obj?.description || desc || "—"}</td>
+                <td>${escapeHtml(label)}</td>
+                <td class="text-mono text-right">${n ?? "—"}</td>
+                <td class="text-mono text-right">${fmt(obj?.mae ?? obj?.exact_mae, 2)}</td>
+                <td class="text-mono text-right">${fmt(obj?.rmse ?? obj?.exact_rmse, 2)}</td>
+                <td class="text-mono text-right text-green">${fmt(obj?.r2 ?? obj?.exact_r2, 3)}</td>
+                <td class="text-muted text-sm">${escapeHtml(desc || "—")}</td>
             </tr>
         `).join("");
-
     } catch (e) {
-        ["model-config-body","features-list","metrics-body"].forEach(id => {
+        ["model-config-body", "features-list", "metrics-body"].forEach(id => {
             const el = document.getElementById(id);
-            if (el) el.innerHTML = `<div style="color:var(--error);padding:1rem;">Error: ${e.message}</div>`;
+            if (el) el.innerHTML = `<div class="error-state"><span>Error loading metrics: ${escapeHtml(e.message)}</span><button class="btn btn-secondary btn-sm" onclick="loadMetrics()">Retry</button></div>`;
         });
     }
 }
 
-document.addEventListener("DOMContentLoaded", loadMetrics);
+async function loadResearchChart() {
+    const plantId = parseInt(document.getElementById("research-plant-select").value, 10);
+    const errEl   = document.getElementById("research-chart-error");
+    const subEl   = document.getElementById("research-chart-sub");
+    errEl.style.display = "none";
+
+    try {
+        const data = await apiGetTestSeries(plantId);
+        const series = data.series || [];
+        document.getElementById("research-chart-title").textContent =
+            `Actual vs Predicted AC Power — Plant ${plantId} Unseen Chronological Test Set`;
+        subEl.textContent =
+            `${data.returned_points} unseen 15-min intervals (${data.normal_points} within threshold, ${data.anomaly_points} flagged anomalies)`;
+
+        const ctx = document.getElementById("researchChart").getContext("2d");
+        if (researchChartInstance) researchChartInstance.destroy();
+
+        researchChartInstance = new Chart(ctx, {
+            type: "line",
+            data: {
+                labels: series.map(p => p.timestamp.slice(5, 16)),
+                datasets: [
+                    {
+                        label: "Actual AC Power (kW)",
+                        data: series.map(p => p.actual_kw),
+                        borderColor: "#2d6a4f",
+                        backgroundColor: "rgba(45,106,79,0.08)",
+                        borderWidth: 1.75,
+                        pointRadius: 0,
+                        tension: 0.15,
+                        fill: true,
+                    },
+                    {
+                        label: "SVR Predicted AC Power (kW)",
+                        data: series.map(p => p.predicted_kw),
+                        borderColor: "#d97706",
+                        borderWidth: 1.75,
+                        borderDash: [4, 3],
+                        pointRadius: 0,
+                        tension: 0.15,
+                        fill: false,
+                    },
+                    {
+                        label: "Flagged Deviation",
+                        data: series.map(p => (p.is_anomaly ? p.actual_kw : null)),
+                        borderColor: "#dc2626",
+                        backgroundColor: "#dc2626",
+                        showLine: false,
+                        pointRadius: 4,
+                    },
+                ],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: "index", intersect: false },
+                scales: {
+                    x: { ticks: { color: "#6c757d", maxTicksLimit: 12, maxRotation: 30, font: { size: 11 } }, grid: { display: false } },
+                    y: { beginAtZero: true, ticks: { color: "#6c757d" }, grid: { color: "#e9ecef" }, title: { display: true, text: "AC Power (kW)", color: "#6c757d" } },
+                },
+            },
+        });
+    } catch (e) {
+        subEl.textContent = "Chart unavailable.";
+        errEl.style.display = "flex";
+        errEl.innerHTML = `<span>Could not load chart: ${escapeHtml(e.message)}</span><button class="btn btn-secondary btn-sm" onclick="loadResearchChart()">Retry</button>`;
+    }
+}
+
+window.onBackendReconnected = () => {
+    loadMetrics();
+    loadResearchChart();
+};
+
+document.addEventListener("DOMContentLoaded", () => {
+    loadMetrics();
+    loadResearchChart();
+});
 </script>
 </body>
 </html>
