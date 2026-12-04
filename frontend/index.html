@@ -195,17 +195,36 @@
 <script>
 let comparisonChartInstance = null;
 
+function animateValue(el, target, { decimals = 0, suffix = "", duration = 900 } = {}) {
+    if (typeof target !== "number" || !isFinite(target)) {
+        el.textContent = target;
+        el.classList.add("pop");
+        return;
+    }
+    const start = performance.now();
+    const fmt = v => decimals ? v.toFixed(decimals) : Math.round(v).toLocaleString();
+    function tick(now) {
+        const t = Math.min(1, (now - start) / duration);
+        const eased = 1 - Math.pow(1 - t, 3);
+        el.textContent = fmt(target * eased) + suffix;
+        if (t < 1) requestAnimationFrame(tick);
+        else { el.textContent = fmt(target) + suffix; el.classList.add("pop"); }
+    }
+    requestAnimationFrame(tick);
+}
+
 async function loadDashboard() {
     const tbody = document.getElementById("top-deviations-body");
     try {
         const data = await apiGetUnseenAnomalies();
 
-        document.getElementById("kpi-total-records").textContent   = data.total_test_records.toLocaleString();
-        document.getElementById("kpi-total-anomalies").textContent = data.total_anomalies_detected;
-        document.getElementById("kpi-anomaly-pct").textContent     =
-            `${((data.total_anomalies_detected / data.total_test_records) * 100).toFixed(2)}% of test timestamps`;
-        document.getElementById("kpi-p1-anomalies").textContent = data.plant_1_anomalies;
-        document.getElementById("kpi-p2-anomalies").textContent = data.plant_2_anomalies;
+        animateValue(document.getElementById("kpi-total-records"), data.total_test_records);
+        animateValue(document.getElementById("kpi-total-anomalies"), data.total_anomalies_detected);
+        animateValue(document.getElementById("kpi-p1-anomalies"), data.plant_1_anomalies);
+        animateValue(document.getElementById("kpi-p2-anomalies"), data.plant_2_anomalies);
+        const pctEl = document.getElementById("kpi-anomaly-pct");
+        pctEl.textContent = `${((data.total_anomalies_detected / data.total_test_records) * 100).toFixed(2)}% of test timestamps`;
+        pctEl.classList.add("pop");
 
         const top5 = (data.anomalies || []).slice(0, 5);
         if (!top5.length) {
@@ -293,6 +312,10 @@ async function loadComparisonChart() {
         const ctx = document.getElementById("comparisonChart").getContext("2d");
         if (comparisonChartInstance) comparisonChartInstance.destroy();
 
+        const actualGradient = ctx.createLinearGradient(0, 0, 0, 300);
+        actualGradient.addColorStop(0, "rgba(45,106,79,0.28)");
+        actualGradient.addColorStop(1, "rgba(45,106,79,0.02)");
+
         comparisonChartInstance = new Chart(ctx, {
             type: "line",
             data: {
@@ -302,7 +325,7 @@ async function loadComparisonChart() {
                         label: "Actual AC Power (kW)",
                         data: actual,
                         borderColor: "#2d6a4f",
-                        backgroundColor: "rgba(45,106,79,0.08)",
+                        backgroundColor: actualGradient,
                         borderWidth: 1.75,
                         pointRadius: 0,
                         tension: 0.15,
@@ -321,8 +344,10 @@ async function loadComparisonChart() {
                     {
                         label: "Flagged Deviation (>95th pct)",
                         data: anomPts,
-                        borderColor: "#dc2626",
-                        backgroundColor: "#dc2626",
+                        borderColor: "#f97316",
+                        backgroundColor: "#f97316",
+                        hoverBackgroundColor: "#ea580c",
+                        borderWidth: 1,
                         showLine: false,
                         pointRadius: 4.5,
                         pointHoverRadius: 6,
