@@ -19,8 +19,16 @@ FIX:
 """
 
 import os
-import httpx
+import json
+import asyncio
+import urllib.request
+import urllib.parse
 from typing import Optional, Dict, Any
+
+try:
+    import httpx
+except ImportError:
+    httpx = None
 
 
 GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
@@ -38,14 +46,32 @@ WMO_DESCRIPTIONS = {
 }
 
 
+async def _get_json(url: str, params: Dict[str, Any], timeout: float) -> Dict[str, Any]:
+    """Fetch JSON via httpx when installed, or stdlib urllib in a worker thread."""
+    if httpx is not None:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            resp = await client.get(url, params=params)
+            resp.raise_for_status()
+            return resp.json()
+
+    query = urllib.parse.urlencode(params)
+    full_url = f"{url}?{query}"
+
+    def _sync_fetch() -> Dict[str, Any]:
+        req = urllib.request.Request(full_url, headers={"Accept": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    return await asyncio.to_thread(_sync_fetch)
+
+
 async def geocode_city(city: str) -> Dict[str, Any]:
     """Resolve a city name to lat/lon using Open-Meteo geocoding."""
-    async with httpx.AsyncClient(timeout=8.0) as client:
-        resp = await client.get(GEOCODING_URL, params={
-            "name": city, "count": 1, "language": "en", "format": "json"
-        })
-        resp.raise_for_status()
-        data = resp.json()
+    data = await _get_json(
+        GEOCODING_URL,
+        {"name": city, "count": 1, "language": "en", "format": "json"},
+        timeout=8.0,
+    )
 
     results = data.get("results", [])
     if not results:
@@ -66,17 +92,18 @@ async def fetch_weather(lat: float, lon: float) -> Dict[str, Any]:
     Uses hourly[0] for shortwave_radiation (GHI) — the CORRECT approach
     since radiation fields are not available in Open-Meteo's current block.
     """
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        resp = await client.get(WEATHER_URL, params={
+    return await _get_json(
+        WEATHER_URL,
+        {
             "latitude":  lat,
             "longitude": lon,
             "current":   "temperature_2m,weathercode,windspeed_10m,relative_humidity_2m",
             "hourly":    "shortwave_radiation,direct_normal_irradiance",
             "forecast_days": 1,
             "timezone":  "auto",
-        })
-        resp.raise_for_status()
-        return resp.json()
+        },
+        timeout=10.0,
+    )
 
 
 async def get_solar_weather(city: str) -> Dict[str, Any]:

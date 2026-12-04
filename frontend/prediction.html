@@ -41,7 +41,7 @@
 
     <div class="page-heading">
         <h1>AC Power Prediction</h1>
-        <p>Enter plant environmental measurements or auto-fill from the dataset / live weather. The calibrated SVR model predicts expected AC output and flags deviations against the plant's 95th-percentile threshold.</p>
+        <p>Enter validated plant environmental measurements or auto-fill from the unseen dataset / live weather. The calibrated SVR model predicts expected AC output and flags deviations exceeding the plant's 95th-percentile threshold.</p>
     </div>
 
     <!-- Input auto-fill toolbar -->
@@ -64,6 +64,9 @@
         <div class="weather-grid" id="weather-content"></div>
     </div>
 
+    <!-- Validation / API error banner -->
+    <div id="predict-error-banner" class="error-state mb-2" style="display:none;"></div>
+
     <div class="two-col-7-5">
 
         <!-- Results panel -->
@@ -81,9 +84,9 @@
                     <div class="kpi-sub">fleet telemetry</div>
                 </div>
                 <div class="kpi-card">
-                    <div class="kpi-label">Absolute Error</div>
+                    <div class="kpi-label">Error (% Dev)</div>
                     <div class="kpi-value" id="res-error-kw">—</div>
-                    <div class="kpi-sub">|actual − predicted|</div>
+                    <div class="kpi-sub" id="res-pct-dev">|actual − predicted|</div>
                 </div>
                 <div class="kpi-card">
                     <div class="kpi-label">95th-pct Threshold</div>
@@ -94,11 +97,12 @@
 
             <!-- Status + diagnosis -->
             <div class="panel mb-2">
-                <div class="d-flex justify-between align-center mb-1">
+                <div class="d-flex justify-between align-center flex-wrap gap-1 mb-1">
                     <span class="text-sm text-muted">Assessment:</span>
                     <span id="badge-anomaly-status" class="badge badge-grey">Pending</span>
                     <span id="badge-deviation-type" class="text-xs text-muted text-mono">—</span>
                 </div>
+                <div id="res-flag-reason" class="text-xs text-muted mb-1" style="display:none;"></div>
                 <div id="res-diagnosis" class="diagnosis-box">
                     Fill the form and run prediction, or use an auto-fill button above.
                 </div>
@@ -118,8 +122,8 @@
                     <div class="feature-cell"><span class="fc-name">PLANT_ENC   </span><span class="fc-value">—</span></div>
                     <div class="feature-cell"><span class="fc-name">IRR_CHANGE  </span><span class="fc-value">—</span></div>
                 </div>
-                <div class="d-flex justify-between align-center mt-2">
-                    <span class="text-xs text-muted">Save anomaly findings to investigation database:</span>
+                <div class="d-flex justify-between align-center flex-wrap gap-1 mt-2">
+                    <span class="text-xs text-muted">Log flagged deviation as <strong>Pending Operator Review</strong>:</span>
                     <button id="btn-save-log" class="btn btn-secondary btn-sm" disabled>Save to investigation log</button>
                 </div>
             </div>
@@ -134,7 +138,7 @@
             <form id="prediction-form" onsubmit="event.preventDefault(); runPredictForm();">
 
                 <div class="form-group">
-                    <label class="form-label">Solar Plant</label>
+                    <label class="form-label" for="input-plant-id">Solar Plant</label>
                     <select id="input-plant-id" class="form-control">
                         <option value="4135001">Plant 1 — ID 4135001 (threshold 2,168.70 kW)</option>
                         <option value="4136001" selected>Plant 2 — ID 4136001 (threshold 4,673.13 kW)</option>
@@ -143,41 +147,41 @@
 
                 <div class="form-row">
                     <div class="form-group">
-                        <label class="form-label">Timestamp</label>
+                        <label class="form-label" for="input-timestamp">Timestamp <small>(YYYY-MM-DD HH:MM:SS)</small></label>
                         <input type="text" id="input-timestamp" class="form-control font-mono"
                             value="2020-06-17 13:45:00" placeholder="YYYY-MM-DD HH:MM:SS">
                     </div>
                     <div class="form-group">
-                        <label class="form-label">Decimal Hour <small>(0–24)</small></label>
-                        <input type="number" step="0.01" id="input-hour" class="form-control font-mono" value="13.75">
+                        <label class="form-label" for="input-hour">Decimal Hour <small>(0.0 – 23.99)</small></label>
+                        <input type="number" step="0.01" min="0" max="23.99" id="input-hour" class="form-control font-mono" value="13.75">
                     </div>
                 </div>
 
                 <div class="form-row">
                     <div class="form-group">
-                        <label class="form-label">Solar Irradiance <small>(kW/m²)</small></label>
-                        <input type="number" step="0.0001" id="input-irradiation" class="form-control font-mono" value="0.5789">
+                        <label class="form-label" for="input-irradiation">Solar Irradiance <small>(0 – 1.5 kW/m²)</small></label>
+                        <input type="number" step="0.0001" min="0" max="1.5" id="input-irradiation" class="form-control font-mono" value="0.5789" required>
                     </div>
                     <div class="form-group">
-                        <label class="form-label">15-min IRR Change <small>(kW/m²)</small></label>
-                        <input type="number" step="0.0001" id="input-irr-change" class="form-control font-mono" value="0.1513">
+                        <label class="form-label" for="input-irr-change">15-min IRR Change <small>(-1.5 – 1.5)</small></label>
+                        <input type="number" step="0.0001" min="-1.5" max="1.5" id="input-irr-change" class="form-control font-mono" value="0.1513">
                     </div>
                 </div>
 
                 <div class="form-row">
                     <div class="form-group">
-                        <label class="form-label">Module Temperature <small>(°C)</small></label>
-                        <input type="number" step="0.01" id="input-module-temp" class="form-control font-mono" value="40.46">
+                        <label class="form-label" for="input-module-temp">Module Temp <small>(-40 – 110 °C)</small></label>
+                        <input type="number" step="0.01" min="-40" max="110" id="input-module-temp" class="form-control font-mono" value="40.46" required>
                     </div>
                     <div class="form-group">
-                        <label class="form-label">Ambient Temperature <small>(°C)</small></label>
-                        <input type="number" step="0.01" id="input-ambient-temp" class="form-control font-mono" value="28.73">
+                        <label class="form-label" for="input-ambient-temp">Ambient Temp <small>(-50 – 70 °C)</small></label>
+                        <input type="number" step="0.01" min="-50" max="70" id="input-ambient-temp" class="form-control font-mono" value="28.73" required>
                     </div>
                 </div>
 
                 <div class="form-group">
-                    <label class="form-label">Observed Actual AC Power <small>(kW) — optional, enables anomaly assessment</small></label>
-                    <input type="number" step="0.01" id="input-actual-kw" class="form-control font-mono highlight-field"
+                    <label class="form-label" for="input-actual-kw">Observed Actual AC Power <small>(kW, ≥ 0) — optional</small></label>
+                    <input type="number" step="0.01" min="0" max="100000" id="input-actual-kw" class="form-control font-mono highlight-field"
                         value="1743.61" placeholder="Leave blank for pure forecast">
                 </div>
 
@@ -200,56 +204,72 @@
 <script>
 let latestPredictionResult = null;
 
+function parseOptionalNumber(rawValue) {
+    const trimmed = String(rawValue ?? "").trim();
+    if (trimmed === "") return null;
+    const num = Number(trimmed);
+    return Number.isFinite(num) ? num : NaN;
+}
+
 async function runPredictForm() {
-    const btn = document.getElementById("btn-submit-predict");
+    const btn       = document.getElementById("btn-submit-predict");
+    const errBanner = document.getElementById("predict-error-banner");
+    errBanner.style.display = "none";
     btn.disabled = true;
     btn.textContent = "Running…";
 
     try {
-        const actualRaw = document.getElementById("input-actual-kw").value;
+        const plantId    = parseInt(document.getElementById("input-plant-id").value, 10);
+        const tsRaw      = document.getElementById("input-timestamp").value.trim();
+        const hourVal    = parseOptionalNumber(document.getElementById("input-hour").value);
+        const irrVal     = parseOptionalNumber(document.getElementById("input-irradiation").value);
+        const irrChgVal  = parseOptionalNumber(document.getElementById("input-irr-change").value);
+        const modTempVal = parseOptionalNumber(document.getElementById("input-module-temp").value);
+        const ambTempVal = parseOptionalNumber(document.getElementById("input-ambient-temp").value);
+        const actualVal  = parseOptionalNumber(document.getElementById("input-actual-kw").value);
+
+        if (irrVal === null || Number.isNaN(irrVal) || modTempVal === null || Number.isNaN(modTempVal) || ambTempVal === null || Number.isNaN(ambTempVal)) {
+            throw new Error("Irradiance, module temperature, and ambient temperature must be valid numbers.");
+        }
+        if (Number.isNaN(hourVal) || Number.isNaN(irrChgVal) || Number.isNaN(actualVal)) {
+            throw new Error("Numeric fields contain an invalid value.");
+        }
+
         const payload = {
-            plant_id:            parseInt(document.getElementById("input-plant-id").value),
-            timestamp_str:       document.getElementById("input-timestamp").value,
-            hour:                parseFloat(document.getElementById("input-hour").value) || null,
-            irradiation:         parseFloat(document.getElementById("input-irradiation").value),
-            irr_change:          parseFloat(document.getElementById("input-irr-change").value) || 0.0,
-            module_temperature:  parseFloat(document.getElementById("input-module-temp").value),
-            ambient_temperature: parseFloat(document.getElementById("input-ambient-temp").value),
-            actual_ac_power:     actualRaw !== "" ? parseFloat(actualRaw) : null,
+            plant_id:            plantId,
+            timestamp_str:       tsRaw !== "" ? tsRaw : null,
+            hour:                hourVal,
+            irradiation:         irrVal,
+            irr_change:          irrChgVal !== null ? irrChgVal : 0.0,
+            module_temperature:  modTempVal,
+            ambient_temperature: ambTempVal,
+            actual_ac_power:     actualVal,
         };
 
-        const res = await fetch(`${API_BASE}/api/predict`, {
-            method:  "POST",
-            headers: { "Content-Type": "application/json" },
-            body:    JSON.stringify(payload),
-        });
-        if (!res.ok) { const e = await res.json(); throw new Error(e.detail || "Prediction error"); }
-
-        const data = await res.json();
+        const data = await apiPredict(payload);
         latestPredictionResult = data;
 
-        // KPI cards
         document.getElementById("res-pred-kw").textContent =
             `${data.predicted_ac_power_kw.toFixed(2)} kW`;
         document.getElementById("res-actual-kw").textContent =
             data.actual_ac_power_kw !== null ? `${data.actual_ac_power_kw.toFixed(2)} kW` : "—";
         document.getElementById("res-error-kw").textContent =
             data.abs_error_kw !== null ? `${data.abs_error_kw.toFixed(2)} kW` : "—";
+        document.getElementById("res-pct-dev").textContent =
+            data.pct_deviation !== null ? `${data.pct_deviation > 0 ? "+" : ""}${data.pct_deviation.toFixed(1)}% vs forecast` : "|actual − predicted|";
         document.getElementById("res-threshold-kw").textContent =
             `${data.threshold_kw.toFixed(2)} kW`;
 
-        // Error value colour
         const errEl = document.getElementById("res-error-kw");
         errEl.className = `kpi-value ${data.is_anomaly ? "error" : ""}`;
 
-        // Status badge
-        const badge  = document.getElementById("badge-anomaly-status");
-        const devEl  = document.getElementById("badge-deviation-type");
+        const badge = document.getElementById("badge-anomaly-status");
+        const devEl = document.getElementById("badge-deviation-type");
         devEl.textContent = data.deviation_type ? `Type: ${data.deviation_type}` : "";
 
         if (data.is_anomaly === true) {
             badge.className   = "badge badge-red";
-            badge.textContent = "Deviation Detected — exceeds 95th-percentile";
+            badge.textContent = "Provisional Deviation Flagged";
         } else if (data.is_anomaly === false) {
             badge.className   = "badge badge-green";
             badge.textContent = "Nominal Operation";
@@ -258,12 +278,18 @@ async function runPredictForm() {
             badge.textContent = "Forecast Generated";
         }
 
-        // Diagnosis box
-        const diagBox = document.getElementById("res-diagnosis");
-        diagBox.textContent  = data.diagnosis;
-        diagBox.className    = `diagnosis-box ${data.is_anomaly ? "anomaly" : data.is_anomaly === false ? "nominal" : ""}`;
+        const flagEl = document.getElementById("res-flag-reason");
+        if (data.flag_reason) {
+            flagEl.textContent = data.flag_reason;
+            flagEl.style.display = "block";
+        } else {
+            flagEl.style.display = "none";
+        }
 
-        // Feature grid
+        const diagBox = document.getElementById("res-diagnosis");
+        diagBox.textContent = data.diagnosis;
+        diagBox.className   = `diagnosis-box ${data.is_anomaly ? "anomaly" : data.is_anomaly === false ? "nominal" : ""}`;
+
         const f = data.features;
         document.getElementById("res-features-grid").innerHTML = `
             <div class="feature-cell"><span class="fc-name">IRRADIATION  </span><span class="fc-value">${f.IRRADIATION.toFixed(4)}</span></div>
@@ -277,17 +303,18 @@ async function runPredictForm() {
             <div class="feature-cell"><span class="fc-name">IRR_CHANGE   </span><span class="fc-value">${f.IRR_CHANGE.toFixed(4)}</span></div>
         `;
 
-        // Save button
         const saveBtn = document.getElementById("btn-save-log");
-        if (data.is_anomaly === true) {
+        saveBtn.textContent = "Save to investigation log";
+        if (data.is_anomaly === true && data.actual_ac_power_kw !== null) {
             saveBtn.disabled  = false;
             saveBtn.className = "btn btn-warn btn-sm";
         } else {
             saveBtn.disabled  = true;
             saveBtn.className = "btn btn-secondary btn-sm";
         }
-
     } catch (err) {
+        errBanner.style.display = "flex";
+        errBanner.innerHTML = `<span>Prediction error: ${escapeHtml(err.message)}</span>`;
         showToast(`Prediction failed: ${err.message}`, "error");
     } finally {
         btn.disabled    = false;
@@ -296,33 +323,45 @@ async function runPredictForm() {
 }
 
 async function triggerSaveInvestigation() {
-    if (!latestPredictionResult) return;
+    if (!latestPredictionResult || latestPredictionResult.actual_ac_power_kw === null) return;
     const r = latestPredictionResult;
+    const saveBtn = document.getElementById("btn-save-log");
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Saving…";
+
+    const tsRecorded = /^\d{4}-\d{2}-\d{2}/.test(r.timestamp)
+        ? r.timestamp
+        : new Date().toISOString().slice(0, 19).replace("T", " ");
+
     const payload = {
-        plant_id:             r.plant_id,
-        timestamp_recorded:   r.timestamp.includes("Hour") ? "2020-06-17 13:45:00" : r.timestamp,
-        irradiation:          r.features.IRRADIATION,
-        module_temp:          r.features.MODULE_TEMPERATURE,
-        ambient_temp:         r.features.AMBIENT_TEMPERATURE,
-        actual_kw:            r.actual_ac_power_kw || 0.0,
-        predicted_kw:         r.predicted_ac_power_kw,
-        abs_error_kw:         r.abs_error_kw || 0.0,
-        threshold_kw:         r.threshold_kw,
-        deviation_type:       r.deviation_type || "UNDERPERFORMANCE",
-        weather_association:  r.diagnosis.slice(0, 240),
-        zero_inverters:       0,
-        investigator_role:    "Plant Operator",
-        supporting_evidence:  `Residual ${r.abs_error_kw} kW exceeded ${r.threshold_kw} kW threshold under ${r.features.IRRADIATION} kW/m² irradiance.`,
-        verification_status:  "UNDER_REVIEW",
+        plant_id:            r.plant_id,
+        timestamp_recorded:  tsRecorded,
+        irradiation:         r.features.IRRADIATION,
+        module_temp:         r.features.MODULE_TEMPERATURE,
+        ambient_temp:        r.features.AMBIENT_TEMPERATURE,
+        actual_kw:           r.actual_ac_power_kw,
+        predicted_kw:        r.predicted_ac_power_kw,
+        abs_error_kw:        r.abs_error_kw,
+        threshold_kw:        r.threshold_kw,
+        deviation_type:      r.deviation_type || "UNDERPERFORMANCE",
+        weather_association: (r.diagnosis || "Flagged via Power Prediction tool").slice(0, 240),
+        zero_inverters:      0,
+        investigator_role:   "Plant Operator",
+        supporting_evidence: r.flag_reason || `Residual ${r.abs_error_kw} kW exceeded ${r.threshold_kw} kW threshold.`,
+        verification_status: "PENDING_OPERATOR_REVIEW",
+        operator_notes:      "Logged from Power Prediction console for operator verification.",
     };
     const saved = await saveDeviationToDatabase(payload);
     if (saved) {
-        const btn = document.getElementById("btn-save-log");
-        btn.disabled    = true;
-        btn.textContent = `Saved as Log #${saved.id}`;
+        saveBtn.disabled    = true;
+        saveBtn.textContent = `Saved as Log #${saved.id}`;
+    } else {
+        saveBtn.disabled    = false;
+        saveBtn.textContent = "Save to investigation log";
     }
 }
 
+window.onBackendReconnected = () => { runPredictForm(); };
 document.addEventListener("DOMContentLoaded", () => { runPredictForm(); });
 </script>
 </body>

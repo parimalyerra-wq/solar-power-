@@ -2,6 +2,12 @@ import os
 import json
 import mysql.connector
 from datetime import datetime
+from dotenv import load_dotenv
+
+_THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+_ROOT_DIR = os.path.dirname(_THIS_DIR)
+load_dotenv(os.path.join(_ROOT_DIR, "backend", ".env"), override=False)
+load_dotenv(os.path.join(_ROOT_DIR, ".env"), override=False)
 
 SEED_RECORDS = [
     {
@@ -84,37 +90,37 @@ def export_seed_json(json_path="investigations_seed.json"):
     print(f"Exported synchronized backup to {json_path}")
 
 def get_mysql_connection():
-    host = os.getenv("MYSQL_HOST", "localhost")
+    host = os.getenv("MYSQL_HOST", "localhost").strip() or "localhost"
     port = int(os.getenv("MYSQL_PORT", 3306))
-    user = os.getenv("MYSQL_USER", "root")
+    user = os.getenv("MYSQL_USER", "root").strip() or "root"
     env_password = os.getenv("MYSQL_PASSWORD")
 
-    candidate_passwords = [env_password] if env_password is not None else ["Abbu@123", "", "root", "password"]
+    if env_password is None or env_password == "your_mysql_password_here":
+        print("MYSQL_PASSWORD environment variable is not configured. Skipping MySQL initialization.")
+        return None, None
 
-    for pwd in candidate_passwords:
-        if pwd is None:
-            continue
-        try:
-            conn = mysql.connector.connect(
-                host=host,
-                port=port,
-                user=user,
-                password=pwd,
-                connection_timeout=3
-            )
-            print(f"Connected to MySQL server on {host}:{port} as user '{user}'")
-            return conn, pwd
-        except mysql.connector.Error:
-            continue
-    return None, None
+    try:
+        conn = mysql.connector.connect(
+            host=host,
+            port=port,
+            user=user,
+            password=env_password,
+            connection_timeout=3
+        )
+        print(f"Connected to MySQL server on {host}:{port} as user '{user}'")
+        return conn, True
+    except mysql.connector.Error as e:
+        print(f"Could not connect to MySQL on {host}:{port}: {e}")
+        return None, None
 
 def initialize_database():
     # Always export the JSON backup first
-    export_seed_json("investigations_seed.json")
+    seed_out = os.path.join(_ROOT_DIR, "backend", "investigations_seed.json")
+    export_seed_json(seed_out)
 
-    conn, successful_pwd = get_mysql_connection()
+    conn, _ = get_mysql_connection()
     if conn is None:
-        print("WARNING: Could not connect to local MySQL service. JSON seed file remains available as synchronized backup.")
+        print("WARNING: MySQL is unavailable or not configured. Local JSON seed file was exported (non-persistent on ephemeral hosts).")
         return False
 
     try:
@@ -144,6 +150,7 @@ def initialize_database():
             investigator_role VARCHAR(100) NOT NULL,
             supporting_evidence TEXT NOT NULL,
             verification_status VARCHAR(50) NOT NULL,
+            operator_notes TEXT NULL,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
         """

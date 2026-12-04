@@ -46,22 +46,25 @@
 <main>
 <div class="page-wrapper">
 
-    <div class="page-heading">
-        <h1>Generation Overview</h1>
-        <p>Summary of unseen chronological test period (2020-06-11 10:15 → 2020-06-17 18:30). Data sourced from solar_daytime_training_dataset.csv evaluated by the calibrated SVR model.</p>
+    <div class="page-heading d-flex justify-between align-center flex-wrap gap-1">
+        <div>
+            <h1>Generation Overview</h1>
+            <p>Chronological unseen test period (2020-06-11 10:15 → 2020-06-17 18:30) evaluated by the calibrated SVR model across Plant 1 and Plant 2.</p>
+        </div>
+        <a href="/static/deviations.html" class="btn btn-primary btn-sm">Inspect Deviations →</a>
     </div>
 
     <!-- KPI row -->
     <div class="kpi-grid kpi-grid-4">
         <div class="kpi-card">
-            <div class="kpi-label">Test Period Records</div>
+            <div class="kpi-label">Unseen Test Records</div>
             <div class="kpi-value" id="kpi-total-records">—</div>
-            <div class="kpi-sub">15-min intervals</div>
+            <div class="kpi-sub">15-min daytime intervals</div>
         </div>
         <div class="kpi-card">
-            <div class="kpi-label">Performance Deviations</div>
+            <div class="kpi-label">Flagged Deviations</div>
             <div class="kpi-value error" id="kpi-total-anomalies">—</div>
-            <div class="kpi-sub" id="kpi-anomaly-pct">exceeding 95th-percentile threshold</div>
+            <div class="kpi-sub" id="kpi-anomaly-pct">exceeding 95th-pct threshold</div>
         </div>
         <div class="kpi-card">
             <div class="kpi-label">Plant 1 Deviations</div>
@@ -83,30 +86,33 @@
             <div class="panel-header">
                 <div>
                     <div class="panel-title">SVR Calibration Model — Performance Summary</div>
-                    <div class="panel-sub">Support Vector Regression · TransformedTargetRegressor</div>
+                    <div class="panel-sub">Metrics computed directly on held-out and unseen test sets</div>
                 </div>
+                <a href="/static/research.html" class="btn btn-secondary btn-sm">Details →</a>
             </div>
-            <table>
-                <thead>
-                    <tr>
-                        <th>Evaluation Set</th>
-                        <th>MAE (kW)</th>
-                        <th>RMSE (kW)</th>
-                        <th>R²</th>
-                    </tr>
-                </thead>
-                <tbody id="metrics-table-body">
-                    <tr><td colspan="4" class="loading">Loading model metrics…</td></tr>
-                </tbody>
-            </table>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Evaluation Set</th>
+                            <th class="text-right">MAE (kW)</th>
+                            <th class="text-right">RMSE (kW)</th>
+                            <th class="text-right">R²</th>
+                        </tr>
+                    </thead>
+                    <tbody id="metrics-table-body">
+                        <tr><td colspan="4" class="loading">Loading model metrics…</td></tr>
+                    </tbody>
+                </table>
+            </div>
         </div>
 
         <!-- Weather panel -->
         <div class="panel">
             <div class="panel-header">
                 <div>
-                    <div class="panel-title">Live Weather</div>
-                    <div class="panel-sub">Open-Meteo · real data only</div>
+                    <div class="panel-title">Live Site Weather</div>
+                    <div class="panel-sub">Open-Meteo API · proxied via FastAPI</div>
                 </div>
             </div>
             <div class="form-group d-flex gap-1">
@@ -114,8 +120,8 @@
                     value="Gandhinagar, Gujarat" placeholder="City name">
                 <button class="btn btn-outline-accent" id="btn-fetch-weather">Fetch live weather</button>
             </div>
-            <div id="weather-panel" class="weather-panel">
-                <p class="text-muted text-sm">Click "Fetch live weather" to load real weather data for your site.</p>
+            <div id="weather-panel" class="weather-panel" style="display:block;">
+                <p class="text-muted text-sm">Click "Fetch live weather" to inspect current solar irradiance and temperature for any site.</p>
             </div>
         </div>
 
@@ -124,8 +130,27 @@
     <!-- Actual vs Predicted comparison chart -->
     <div class="section-gap">
         <div class="chart-container">
-            <div class="chart-title">Actual vs Predicted AC Power — Unseen Test Period (sample of 60 timestamps)</div>
-            <canvas id="comparisonChart"></canvas>
+            <div class="d-flex justify-between align-center flex-wrap gap-1 mb-1">
+                <div>
+                    <div class="chart-title" style="margin-bottom:0.15rem;" id="chart-heading">
+                        Actual vs Predicted AC Power — Complete Unseen Test Period
+                    </div>
+                    <div class="text-xs text-muted" id="chart-summary">
+                        Loading full chronological series (normal + anomalous readings)…
+                    </div>
+                </div>
+                <div class="d-flex align-center gap-1">
+                    <label for="chart-plant-select" class="text-xs text-muted">Plant:</label>
+                    <select id="chart-plant-select" class="form-control" style="width:auto;font-size:.8125rem;" onchange="loadComparisonChart()">
+                        <option value="4136001">Plant 2 (4136001)</option>
+                        <option value="4135001">Plant 1 (4135001)</option>
+                    </select>
+                </div>
+            </div>
+            <div id="chart-error-box" style="display:none;" class="error-state mb-1"></div>
+            <div class="chart-canvas-wrap">
+                <canvas id="comparisonChart"></canvas>
+            </div>
         </div>
     </div>
 
@@ -133,8 +158,8 @@
     <div class="section-gap panel">
         <div class="panel-header">
             <div>
-                <div class="panel-title">Top Performance Deviations</div>
-                <div class="panel-sub">Ranked by absolute residual error · exceeds plant 95th-percentile threshold</div>
+                <div class="panel-title">Top Flagged Performance Deviations</div>
+                <div class="panel-sub">Provisional alerts ranked by absolute residual error · require operator verification</div>
             </div>
             <a href="/static/deviations.html" class="btn btn-secondary btn-sm">View all →</a>
         </div>
@@ -144,14 +169,16 @@
                     <tr>
                         <th>Timestamp</th>
                         <th>Plant</th>
-                        <th>Actual kW</th>
-                        <th>Predicted kW</th>
-                        <th>Error kW</th>
-                        <th>Type</th>
+                        <th class="text-right">Actual (kW)</th>
+                        <th class="text-right">Predicted (kW)</th>
+                        <th class="text-right">Abs Error (kW)</th>
+                        <th class="text-right">% Dev</th>
+                        <th>Direction</th>
+                        <th>Status</th>
                     </tr>
                 </thead>
                 <tbody id="top-deviations-body">
-                    <tr><td colspan="6" class="loading">Loading…</td></tr>
+                    <tr><td colspan="8" class="loading">Loading…</td></tr>
                 </tbody>
             </table>
         </div>
@@ -166,11 +193,12 @@
 
 <script src="/static/services/api.js"></script>
 <script>
+let comparisonChartInstance = null;
+
 async function loadDashboard() {
+    const tbody = document.getElementById("top-deviations-body");
     try {
-        const res  = await fetch(`${API_BASE}/api/unseen-anomalies`);
-        if (!res.ok) throw new Error("Failed to load deviation data");
-        const data = await res.json();
+        const data = await apiGetUnseenAnomalies();
 
         document.getElementById("kpi-total-records").textContent   = data.total_test_records.toLocaleString();
         document.getElementById("kpi-total-anomalies").textContent = data.total_anomalies_detected;
@@ -179,120 +207,180 @@ async function loadDashboard() {
         document.getElementById("kpi-p1-anomalies").textContent = data.plant_1_anomalies;
         document.getElementById("kpi-p2-anomalies").textContent = data.plant_2_anomalies;
 
-        // Top 5 deviations table
-        const tbody = document.getElementById("top-deviations-body");
-        const top5  = data.anomalies.slice(0, 5);
-        tbody.innerHTML = top5.map(a => `
-            <tr>
-                <td class="text-mono">${a.timestamp}</td>
-                <td>${a.plant_id}</td>
-                <td class="text-mono">${a.actual_kw.toFixed(0)}</td>
-                <td class="text-mono">${a.predicted_kw.toFixed(0)}</td>
-                <td class="text-mono text-red">${a.abs_error_kw.toFixed(0)}</td>
-                <td><span class="badge ${a.deviation_type === 'UNDERPERFORMANCE' ? 'badge-red' : 'badge-green'}">${a.deviation_type}</span></td>
-            </tr>
-        `).join("");
-
-        // Comparison chart: sample 60 points from unseen period
-        await loadComparisonChart();
-
+        const top5 = (data.anomalies || []).slice(0, 5);
+        if (!top5.length) {
+            tbody.innerHTML = `<tr><td colspan="8" class="empty-state">No deviations exceeded plant thresholds in the unseen test period.</td></tr>`;
+        } else {
+            tbody.innerHTML = top5.map(a => `
+                <tr>
+                    <td class="text-mono">${escapeHtml(a.timestamp)}</td>
+                    <td>${a.plant_id}</td>
+                    <td class="text-mono text-right">${formatNum(a.actual_kw, 1)}</td>
+                    <td class="text-mono text-right">${formatNum(a.predicted_kw, 1)}</td>
+                    <td class="text-mono text-right text-red">${formatNum(a.abs_error_kw, 1)}</td>
+                    <td class="text-mono text-right">${isFiniteNum(a.pct_deviation) ? `${a.pct_deviation > 0 ? '+' : ''}${a.pct_deviation.toFixed(1)}%` : '—'}</td>
+                    <td><span class="badge ${a.deviation_type === 'UNDERPERFORMANCE' ? 'badge-red' : 'badge-green'}">${escapeHtml(a.deviation_type)}</span></td>
+                    <td><span class="badge badge-amber">Pending Review</span></td>
+                </tr>
+            `).join("");
+        }
     } catch (e) {
-        document.getElementById("top-deviations-body").innerHTML =
-            `<tr><td colspan="6" class="loading" style="color:var(--error)">Error: ${e.message}</td></tr>`;
+        tbody.innerHTML = `
+            <tr><td colspan="8">
+                <div class="error-state">
+                    <span>Unable to load deviation summary: ${escapeHtml(e.message)}</span>
+                    <button class="btn btn-secondary btn-sm" onclick="loadDashboard()">Retry</button>
+                </div>
+            </td></tr>`;
     }
 }
 
 async function loadMetrics() {
+    const tbody = document.getElementById("metrics-table-body");
     try {
-        const res  = await fetch(`${API_BASE}/api/metrics`);
-        if (!res.ok) throw new Error("Failed to load metrics");
-        const data = await res.json();
+        const data = await apiGetMetrics();
         const m    = data.metrics || {};
-        const tbody = document.getElementById("metrics-table-body");
+        const unseen = m.unseen_chronological_test || {};
+        const p1 = unseen.per_plant?.["4135001"];
+        const p2 = unseen.per_plant?.["4136001"];
+
         const rows = [
-            ["Validation (held-out days)",         m.validation?.mae, m.validation?.rmse, m.validation?.r2],
-            ["Unseen chronological test",           m.unseen_chronological_test?.mae, m.unseen_chronological_test?.rmse, m.unseen_chronological_test?.r2],
-            ["Day-split unseen test",               m.day_split_unseen_test?.mae, m.day_split_unseen_test?.rmse, m.day_split_unseen_test?.r2],
+            ["Unseen chronological test (combined)", unseen.mae, unseen.rmse, unseen.r2],
+            ["Unseen test — Plant 1 (4135001)", p1?.mae, p1?.rmse, p1?.r2],
+            ["Unseen test — Plant 2 (4136001)", p2?.mae, p2?.rmse, p2?.r2],
+            ["Validation (held-out days)", m.validation?.mae, m.validation?.rmse, m.validation?.r2],
         ];
-        const fmt = v => v !== undefined ? v.toFixed(3) : "—";
+        const fmt = (v, d = 3) => isFiniteNum(v) ? v.toFixed(d) : "—";
         tbody.innerHTML = rows.map(r => `
             <tr>
-                <td>${r[0]}</td>
-                <td class="text-mono">${fmt(r[1])}</td>
-                <td class="text-mono">${fmt(r[2])}</td>
-                <td class="text-mono text-green">${fmt(r[3])}</td>
+                <td>${escapeHtml(r[0])}</td>
+                <td class="text-mono text-right">${fmt(r[1], 2)}</td>
+                <td class="text-mono text-right">${fmt(r[2], 2)}</td>
+                <td class="text-mono text-right text-green">${fmt(r[3], 3)}</td>
             </tr>
         `).join("");
     } catch (e) {
-        document.getElementById("metrics-table-body").innerHTML =
-            `<tr><td colspan="4" class="text-muted text-sm">Could not load metrics: ${e.message}</td></tr>`;
+        tbody.innerHTML = `
+            <tr><td colspan="4">
+                <div class="error-state">
+                    <span>Could not load metrics: ${escapeHtml(e.message)}</span>
+                    <button class="btn btn-secondary btn-sm" onclick="loadMetrics()">Retry</button>
+                </div>
+            </td></tr>`;
     }
 }
 
 async function loadComparisonChart() {
-    try {
-        // We reuse the unseen-anomalies endpoint but actually
-        // we'll fetch a kaggle sample of normal rows to build the chart.
-        // We sample from the full unseen period (669 rows) — take every 11th row.
-        // Since we don't have a dedicated chart endpoint, we construct chart data
-        // from the anomalies endpoint: plot the anomaly points vs their predicted values.
-        const res  = await fetch(`${API_BASE}/api/unseen-anomalies`);
-        const data = await res.json();
-        const all  = data.anomalies || [];
+    const plantId = parseInt(document.getElementById("chart-plant-select").value, 10);
+    const errBox  = document.getElementById("chart-error-box");
+    const summaryEl = document.getElementById("chart-summary");
+    errBox.style.display = "none";
 
-        // For chart: show actual vs predicted for top anomaly events
-        const labels   = all.slice(0, 16).map(a => a.timestamp.slice(5, 16));
-        const actual   = all.slice(0, 16).map(a => a.actual_kw);
-        const predicted = all.slice(0, 16).map(a => a.predicted_kw);
+    try {
+        const data = await apiGetTestSeries(plantId);
+        const series = data.series || [];
+
+        document.getElementById("chart-heading").textContent =
+            `Actual vs Predicted AC Power — Complete Unseen Test Period (Plant ${plantId})`;
+        summaryEl.textContent =
+            `${data.returned_points} chronological readings (${data.normal_points} normal · ${data.anomaly_points} flagged anomalies) · ${data.evaluation_period}`;
+
+        const labels    = series.map(p => p.timestamp.slice(5, 16));
+        const actual    = series.map(p => p.actual_kw);
+        const predicted = series.map(p => p.predicted_kw);
+        const anomPts   = series.map(p => (p.is_anomaly ? p.actual_kw : null));
 
         const ctx = document.getElementById("comparisonChart").getContext("2d");
-        new Chart(ctx, {
-            type: "bar",
+        if (comparisonChartInstance) comparisonChartInstance.destroy();
+
+        comparisonChartInstance = new Chart(ctx, {
+            type: "line",
             data: {
                 labels,
                 datasets: [
                     {
                         label: "Actual AC Power (kW)",
                         data: actual,
-                        backgroundColor: "rgba(45,106,79,0.6)",
-                        borderColor: "rgba(45,106,79,1)",
-                        borderWidth: 1,
+                        borderColor: "#2d6a4f",
+                        backgroundColor: "rgba(45,106,79,0.08)",
+                        borderWidth: 1.75,
+                        pointRadius: 0,
+                        tension: 0.15,
+                        fill: true,
                     },
                     {
-                        label: "Predicted AC Power (kW)",
+                        label: "SVR Predicted AC Power (kW)",
                         data: predicted,
-                        backgroundColor: "rgba(217,119,6,0.4)",
-                        borderColor: "rgba(217,119,6,1)",
-                        borderWidth: 1,
-                        type: "line",
-                        tension: 0.3,
-                        pointRadius: 4,
+                        borderColor: "#d97706",
+                        borderWidth: 1.75,
+                        borderDash: [4, 3],
+                        pointRadius: 0,
+                        tension: 0.15,
                         fill: false,
+                    },
+                    {
+                        label: "Flagged Deviation (>95th pct)",
+                        data: anomPts,
+                        borderColor: "#dc2626",
+                        backgroundColor: "#dc2626",
+                        showLine: false,
+                        pointRadius: 4.5,
+                        pointHoverRadius: 6,
                     },
                 ],
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
+                interaction: { mode: "index", intersect: false },
                 plugins: {
-                    legend: { labels: { color: "#6c757d", font: { size: 12 } } },
-                    tooltip: { mode: "index" },
+                    legend: { labels: { color: "#495057", font: { size: 12 } } },
+                    tooltip: {
+                        callbacks: {
+                            afterBody: (items) => {
+                                const idx = items[0]?.dataIndex;
+                                if (idx === undefined || !series[idx]) return "";
+                                const pt = series[idx];
+                                const status = pt.is_anomaly ? `FLAGGED (${pt.deviation_type})` : "Nominal";
+                                return `Abs Error: ${pt.abs_error_kw.toFixed(1)} kW (${pt.pct_deviation >= 0 ? "+" : ""}${pt.pct_deviation.toFixed(1)}%)\nStatus: ${status}`;
+                            },
+                        },
+                    },
                 },
                 scales: {
-                    x: { ticks: { color: "#6c757d", maxRotation: 40, font: { size: 11 } }, grid: { display: false } },
-                    y: { ticks: { color: "#6c757d" }, grid: { color: "#dee2e6" },
-                         title: { display: true, text: "AC Power (kW)", color: "#6c757d" } },
+                    x: {
+                        ticks: { color: "#6c757d", maxTicksLimit: 12, maxRotation: 30, font: { size: 11 } },
+                        grid: { display: false },
+                    },
+                    y: {
+                        beginAtZero: true,
+                        ticks: { color: "#6c757d" },
+                        grid: { color: "#e9ecef" },
+                        title: { display: true, text: "AC Power (kW)", color: "#6c757d" },
+                    },
                 },
             },
         });
     } catch (e) {
-        console.warn("Chart load error:", e.message);
+        summaryEl.textContent = "Chart data unavailable.";
+        errBox.style.display = "flex";
+        errBox.innerHTML = `
+            <span>Unable to load unseen test series: ${escapeHtml(e.message)}</span>
+            <button class="btn btn-secondary btn-sm" onclick="loadComparisonChart()">Retry</button>
+        `;
     }
 }
+
+window.onBackendReconnected = () => {
+    loadDashboard();
+    loadMetrics();
+    loadComparisonChart();
+};
 
 document.addEventListener("DOMContentLoaded", () => {
     loadDashboard();
     loadMetrics();
+    loadComparisonChart();
 });
 </script>
 </body>
