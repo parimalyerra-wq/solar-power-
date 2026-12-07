@@ -81,7 +81,10 @@ async function updateSystemStatusBadge() {
 
 // ── Kaggle auto-fill ───────────────────────────────────────────────────────────
 async function fetchKaggleSample(mode = "normal") {
-    const btn = document.getElementById(mode === "anomaly" ? "btn-fetch-anomaly" : "btn-fetch-normal");
+    const btnId = mode === "anomaly" ? "btn-fetch-anomaly"
+                : mode === "above_expected" ? "btn-fetch-above"
+                : "btn-fetch-normal";
+    const btn = document.getElementById(btnId);
     if (btn) { btn.disabled = true; btn.textContent = "Loading…"; }
 
     try {
@@ -98,14 +101,16 @@ async function fetchKaggleSample(mode = "normal") {
         setFieldValue("input-ambient-temp",data.ambient_temperature);
         setFieldValue("input-actual-kw",   data.actual_ac_power);
 
-        showToast(`Loaded ${mode} row from unseen dataset (${data.timestamp_str})`, "success");
+        showToast(`Loaded ${data.status || mode} row (${data.timestamp_str})`, "success");
         if (typeof runPredictForm === "function") runPredictForm();
     } catch (e) {
         showToast(`Failed to load sample: ${e.message}`, "error");
     } finally {
         if (btn) {
             btn.disabled    = false;
-            btn.textContent = mode === "anomaly" ? "Load anomaly row" : "Load normal row";
+            btn.textContent = mode === "anomaly" ? "Load underperformance row"
+                            : mode === "above_expected" ? "Load above-expected row"
+                            : "Load normal row";
         }
     }
 }

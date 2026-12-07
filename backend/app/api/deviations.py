@@ -10,29 +10,41 @@ from fastapi import APIRouter, HTTPException, Query
 
 from app.services.ml_service import (
     calibration_model, unseen_test_df, df_p2g,
-    FEATURES, ANOMALY_THRESHOLDS
+    FEATURES, PLANT_MAPPING, ANOMALY_THRESHOLDS
+)
+from app.services.deviation_classifier import (
+    classify_deviation,
+    STATUS_UNDERPERFORMANCE,
+    STATUS_ABOVE_EXPECTED,
+    STATUS_NORMAL,
 )
 
 router = APIRouter(prefix="/api", tags=["Deviation Analysis"])
 
 
 @router.get("/unseen-anomalies")
-def get_unseen_anomalies():
+def get_unseen_anomalies(include_all: bool = Query(False, description="Include NORMAL records alongside anomalies")):
     """
-    Evaluates all 669 unseen chronological test rows, merges Plant 2
-    inverter counts, and returns every timestamp whose absolute residual
-    exceeds the plant's calibrated 95th-percentile threshold.
+    Evaluates all 669 unseen chronological test rows using the unified
+    classify_deviation() function, merges Plant 2 inverter counts, and returns
+    status counts (UNDERPERFORMANCE, ABOVE EXPECTED, NORMAL), plant-wise
+    summaries, anomaly rows, and optionally all evaluated records.
     """
     if unseen_test_df.empty or calibration_model is None:
         raise HTTPException(status_code=503, detail="Unseen test data or model is unavailable.")
 
     eval_df = unseen_test_df.copy()
-    eval_df["PREDICTED_KW"]   = calibration_model.predict(eval_df[FEATURES])
-    eval_df["ERROR_KW"]       = eval_df["AC_POWER_PLANT"] - eval_df["PREDICTED_KW"]
-    eval_df["ABS_ERROR_KW"]   = eval_df["ERROR_KW"].abs()
+    raw_preds = calibration_model.predict(eval_df[FEATURES])
+    eval_df["PREDICTED_KW"]   = np.maximum(0.0, np.round(raw_preds, 2))
     eval_df["THRESHOLD_KW"]   = eval_df["PLANT_ENC"].map(ANOMALY_THRESHOLDS)
-    eval_df["IS_ANOMALY"]     = eval_df["ABS_ERROR_KW"] > eval_df["THRESHOLD_KW"]
-    eval_df["DEVIATION_TYPE"] = np.where(eval_df["ERROR_KW"] < 0, "UNDERPERFORMANCE", "ABOVE_EXPECTED")
+    classified = [
+        classify_deviation(a, p, t)
+        for a, p, t in zip(eval_df["AC_POWER_PLANT"], eval_df["PREDICTED_KW"], eval_df["THRESHOLD_KW"])
+    ]
+    eval_df["ERROR_KW"]       = [c["deviation"] for c in classified]
+    eval_df["ABS_ERROR_KW"]   = [c["absolute_deviation"] for c in classified]
+    eval_df["IS_ANOMALY"]     = [c["is_anomaly"] for c in classified]
+    eval_df["DEVIATION_TYPE"] = [c["status"] for c in classified]
 
     # Merge Plant 2 zero-inverter statistics
     if not df_p2g.empty:
@@ -45,11 +57,8 @@ def get_unseen_anomalies():
         eval_df["TOTAL_INVERTERS"] = None
         eval_df["ZERO_INVERTERS"]  = None
 
-    anomalies_df = eval_df[eval_df["IS_ANOMALY"]].sort_values("ABS_ERROR_KW", ascending=False)
-
-    anomaly_list = []
-    for _, r in anomalies_df.iterrows():
-        anomaly_list.append({
+    def _row_to_dict(r):
+        return {
             "timestamp":           r["DATE_TIME"].strftime("%Y-%m-%d %H:%M:%S"),
             "plant_id":            int(r["PLANT_ID"]),
             "plant_enc":           int(r["PLANT_ENC"]),
@@ -58,25 +67,56 @@ def get_unseen_anomalies():
             "ambient_temperature": round(float(r["AMBIENT_TEMPERATURE"]), 2),
             "actual_kw":           round(float(r["AC_POWER_PLANT"]), 2),
             "predicted_kw":        round(float(r["PREDICTED_KW"]), 2),
+            "deviation":           round(float(r["ERROR_KW"]), 2),
             "abs_error_kw":        round(float(r["ABS_ERROR_KW"]), 2),
             "threshold_kw":        round(float(r["THRESHOLD_KW"]), 2),
+            "status":              r["DEVIATION_TYPE"],
             "deviation_type":      r["DEVIATION_TYPE"],
+            "is_anomaly":          bool(r["IS_ANOMALY"]),
             "zero_inverters":      int(r["ZERO_INVERTERS"]) if pd.notnull(r.get("ZERO_INVERTERS")) else None,
             "total_inverters":     int(r["TOTAL_INVERTERS"]) if pd.notnull(r.get("TOTAL_INVERTERS"))
                                    else (22 if r["PLANT_ID"] == 4136001 else None),
-        })
+        }
+
+    anomalies_df = eval_df[eval_df["IS_ANOMALY"]].sort_values("ABS_ERROR_KW", ascending=False)
+    anomaly_list = [_row_to_dict(r) for _, r in anomalies_df.iterrows()]
+
+    under_count  = int((eval_df["DEVIATION_TYPE"] == STATUS_UNDERPERFORMANCE).sum())
+    above_count  = int((eval_df["DEVIATION_TYPE"] == STATUS_ABOVE_EXPECTED).sum())
+    normal_count = int((eval_df["DEVIATION_TYPE"] == STATUS_NORMAL).sum())
 
     p1_count = sum(1 for a in anomaly_list if a["plant_id"] == 4135001)
     p2_count = sum(1 for a in anomaly_list if a["plant_id"] == 4136001)
 
-    return {
+    plant_summary = {}
+    for pid, enc in PLANT_MAPPING.items():
+        sub = eval_df[eval_df["PLANT_ID"] == pid]
+        plant_summary[str(pid)] = {
+            "plant_id":         pid,
+            "total":            len(sub),
+            "normal":           int((sub["DEVIATION_TYPE"] == STATUS_NORMAL).sum()),
+            "underperformance": int((sub["DEVIATION_TYPE"] == STATUS_UNDERPERFORMANCE).sum()),
+            "above_expected":   int((sub["DEVIATION_TYPE"] == STATUS_ABOVE_EXPECTED).sum()),
+            "anomalies":        int(sub["IS_ANOMALY"].sum()),
+            "threshold_kw":     round(float(ANOMALY_THRESHOLDS[enc]), 2),
+        }
+
+    response = {
         "evaluation_period":        "2020-06-11 10:15:00 to 2020-06-17 18:30:00",
         "total_test_records":       len(eval_df),
         "total_anomalies_detected": len(anomaly_list),
+        "underperformance_count":   under_count,
+        "above_expected_count":     above_count,
+        "normal_count":             normal_count,
         "plant_1_anomalies":        p1_count,
         "plant_2_anomalies":        p2_count,
+        "plant_summary":            plant_summary,
         "anomalies":                anomaly_list,
     }
+    if include_all:
+        all_sorted = eval_df.sort_values("DATE_TIME", ascending=False)
+        response["records"] = [_row_to_dict(r) for _, r in all_sorted.iterrows()]
+    return response
 
 
 @router.get("/inverter-evidence")

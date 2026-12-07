@@ -42,9 +42,29 @@
     <div class="page-heading d-flex justify-between align-center flex-wrap gap-1">
         <div>
             <h1>Investigation Logs</h1>
-            <p>Deviation events logged for investigation. Stored in MySQL (solar_monitoring_db) with automatic JSON fallback.</p>
+            <p>Deviation records stored in MySQL (solar_monitoring_db) with automatic JSON fallback. Statuses are automatically classified from actual power, predicted power, and plant threshold.</p>
         </div>
         <button class="btn btn-primary" onclick="showCreateForm()">+ New log entry</button>
+    </div>
+
+    <!-- Database KPI Summary -->
+    <div class="kpi-grid kpi-grid-4 mb-2">
+        <div class="kpi-card">
+            <div class="kpi-label">Total DB Logs</div>
+            <div class="kpi-value" id="db-kpi-total">—</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">Normal</div>
+            <div class="kpi-value accent" id="db-kpi-normal">—</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">Underperformance</div>
+            <div class="kpi-value error" id="db-kpi-under">—</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">Above Expected</div>
+            <div class="kpi-value" style="color:#1d4ed8;" id="db-kpi-above">—</div>
+        </div>
     </div>
 
     <!-- Create form (hidden by default) -->
@@ -66,10 +86,11 @@
                 <input type="text" id="new-timestamp" class="form-control font-mono" placeholder="YYYY-MM-DD HH:MM:SS">
             </div>
             <div class="form-group">
-                <label class="form-label">Deviation Type</label>
+                <label class="form-label">Deviation Type <small>(auto-computed by backend)</small></label>
                 <select id="new-deviation-type" class="form-control">
-                    <option>UNDERPERFORMANCE</option>
-                    <option>ABOVE_EXPECTED</option>
+                    <option value="UNDERPERFORMANCE">UNDERPERFORMANCE</option>
+                    <option value="ABOVE EXPECTED">ABOVE EXPECTED</option>
+                    <option value="NORMAL">NORMAL</option>
                 </select>
             </div>
             <div class="form-group">
@@ -146,15 +167,16 @@
                         <th>Plant</th>
                         <th>Actual kW</th>
                         <th>Predicted kW</th>
-                        <th>Error kW</th>
-                        <th>Type</th>
-                        <th>Status</th>
+                        <th>Deviation kW</th>
+                        <th>Classification</th>
+                        <th>Anomaly</th>
+                        <th>Verification</th>
                         <th>Role</th>
                         <th>Actions</th>
                     </tr>
                 </thead>
                 <tbody id="investigations-table-body">
-                    <tr><td colspan="10" class="loading">Loading investigation logs…</td></tr>
+                    <tr><td colspan="11" class="loading">Loading investigation logs…</td></tr>
                 </tbody>
             </table>
         </div>
@@ -213,23 +235,46 @@ const statusColour = {
     DISMISSED:                     "badge-grey",
 };
 
+function classBadge(status) {
+    if (status === "UNDERPERFORMANCE") return "badge-red";
+    if (status === "ABOVE EXPECTED")   return "badge-blue";
+    if (status === "NORMAL")           return "badge-green";
+    return "badge-grey";
+}
+
 async function loadInvestigations() {
     try {
         const data  = await apiGetInvestigations();
+        document.getElementById("db-kpi-total").textContent  = data.length;
+        document.getElementById("db-kpi-normal").textContent = data.filter(r => r.deviation_type === "NORMAL").length;
+        document.getElementById("db-kpi-under").textContent  = data.filter(r => r.deviation_type === "UNDERPERFORMANCE").length;
+        document.getElementById("db-kpi-above").textContent  = data.filter(r => r.deviation_type === "ABOVE EXPECTED").length;
+
         const tbody = document.getElementById("investigations-table-body");
         if (!data.length) {
-            tbody.innerHTML = `<tr><td colspan="10" class="loading">No investigation logs found.</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="11" class="loading">No investigation logs found.</td></tr>`;
             return;
         }
-        tbody.innerHTML = data.map(r => `
+        tbody.innerHTML = data.map(r => {
+            const dev = (r.deviation !== undefined && r.deviation !== null)
+                ? r.deviation
+                : ((r.actual_kw !== undefined && r.predicted_kw !== undefined) ? (r.actual_kw - r.predicted_kw) : null);
+            const sign = dev !== null && dev > 0 ? "+" : "";
+            const devStr = dev !== null ? `${sign}${dev.toFixed(0)}` : "—";
+            const st = r.deviation_type || "UNAVAILABLE";
+            const anomStr = r.is_anomaly === true ? '<span class="badge badge-red">YES</span>'
+                          : r.is_anomaly === false ? '<span class="badge badge-green">NO</span>'
+                          : '<span class="text-muted">—</span>';
+            return `
             <tr>
                 <td class="text-mono text-muted">#${r.id}</td>
                 <td class="text-mono">${r.timestamp_recorded}</td>
                 <td>${r.plant_id}</td>
                 <td class="text-mono">${(r.actual_kw||0).toFixed(0)}</td>
                 <td class="text-mono">${(r.predicted_kw||0).toFixed(0)}</td>
-                <td class="text-mono text-red">${(r.abs_error_kw||0).toFixed(0)}</td>
-                <td><span class="badge ${r.deviation_type==='UNDERPERFORMANCE'?'badge-red':'badge-green'}">${r.deviation_type||'—'}</span></td>
+                <td class="text-mono ${st === 'UNDERPERFORMANCE' ? 'text-red' : st === 'NORMAL' ? 'text-green' : ''}" style="${st === 'ABOVE EXPECTED' ? 'color:#1d4ed8;' : ''}">${devStr}</td>
+                <td><span class="badge ${classBadge(st)}">${st}</span></td>
+                <td>${anomStr}</td>
                 <td><span class="badge ${statusColour[r.verification_status]||'badge-grey'}" style="font-size:.6rem;">${(r.verification_status||'').replace(/_/g,' ')}</span></td>
                 <td class="text-sm text-muted">${r.investigator_role||'—'}</td>
                 <td class="d-flex gap-1">
@@ -237,10 +282,11 @@ async function loadInvestigations() {
                     <button class="btn btn-sm" style="background:var(--error-pale);color:var(--error);border:1px solid #fca5a5;" onclick="deleteInvestigation(${r.id})">Delete</button>
                 </td>
             </tr>
-        `).join("");
+        `;
+        }).join("");
     } catch (e) {
         document.getElementById("investigations-table-body").innerHTML =
-            `<tr><td colspan="10" style="color:var(--error);padding:1.5rem;text-align:center;">Error: ${e.message}</td></tr>`;
+            `<tr><td colspan="11" style="color:var(--error);padding:1.5rem;text-align:center;">Error: ${e.message}</td></tr>`;
     }
 }
 

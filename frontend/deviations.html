@@ -50,22 +50,22 @@
         <div class="kpi-card">
             <div class="kpi-label">Test Records</div>
             <div class="kpi-value" id="kpi-total">—</div>
-            <div class="kpi-sub">chronologically unseen</div>
+            <div class="kpi-sub" id="kpi-pct">— anomalies flagged</div>
         </div>
         <div class="kpi-card">
-            <div class="kpi-label">Deviations Flagged</div>
-            <div class="kpi-value error" id="kpi-anomalies">—</div>
-            <div class="kpi-sub" id="kpi-pct">— % of records</div>
+            <div class="kpi-label">Normal</div>
+            <div class="kpi-value accent" id="kpi-normal">—</div>
+            <div class="kpi-sub">within ±threshold</div>
         </div>
         <div class="kpi-card">
-            <div class="kpi-label">Plant 1</div>
-            <div class="kpi-value accent" id="kpi-p1">—</div>
-            <div class="kpi-sub">threshold 2,168.70 kW</div>
+            <div class="kpi-label">Underperformance</div>
+            <div class="kpi-value error" id="kpi-under">—</div>
+            <div class="kpi-sub">deviation &lt; −threshold</div>
         </div>
         <div class="kpi-card">
-            <div class="kpi-label">Plant 2</div>
-            <div class="kpi-value warn" id="kpi-p2">—</div>
-            <div class="kpi-sub">threshold 4,673.13 kW</div>
+            <div class="kpi-label">Above Expected</div>
+            <div class="kpi-value" style="color:#1d4ed8;" id="kpi-above">—</div>
+            <div class="kpi-sub">deviation &gt; +threshold</div>
         </div>
     </div>
 
@@ -73,11 +73,19 @@
     <div class="panel section-gap">
         <div class="panel-header">
             <div>
-                <div class="panel-title">Performance Deviation Events</div>
-                <div class="panel-sub">Ranked by absolute residual error (highest first)</div>
+                <div class="panel-title">Performance Records &amp; Deviations</div>
+                <div class="panel-sub" id="table-count-sub">Filter by status, plant, or timestamp</div>
             </div>
-            <div class="d-flex gap-1 align-center">
-                <label class="text-xs text-muted" for="select-plant-filter">Filter:</label>
+            <div class="d-flex gap-1 align-center flex-wrap">
+                <input type="text" id="input-search-ts" class="form-control" style="width:170px;font-size:.8125rem;"
+                    placeholder="Search timestamp…" oninput="renderAnomaliesTable()">
+                <select id="select-status-filter" class="form-control" style="width:auto;font-size:.8125rem;" onchange="renderAnomaliesTable()">
+                    <option value="ANOMALIES">Anomalies only (16)</option>
+                    <option value="ALL">All records (669)</option>
+                    <option value="UNDERPERFORMANCE">UNDERPERFORMANCE</option>
+                    <option value="ABOVE EXPECTED">ABOVE EXPECTED</option>
+                    <option value="NORMAL">NORMAL</option>
+                </select>
                 <select id="select-plant-filter" class="form-control" style="width:auto;font-size:.8125rem;" onchange="renderAnomaliesTable()">
                     <option value="ALL">All plants</option>
                     <option value="4135001">Plant 1 — 4135001</option>
@@ -95,9 +103,9 @@
                         <th>Irradiance (kW/m²)</th>
                         <th>Actual (kW)</th>
                         <th>Predicted (kW)</th>
-                        <th>Error (kW)</th>
+                        <th>Deviation (kW)</th>
                         <th>Threshold (kW)</th>
-                        <th>Type</th>
+                        <th>Status</th>
                         <th>Zero Inverters</th>
                         <th>Action</th>
                     </tr>
@@ -184,23 +192,32 @@
 
 <script src="/static/services/api.js"></script>
 <script>
+let allRecords = [];
 let allAnomalies = [];
 let currentEvidence = null;
 let timelineChartInstance = null;
 
+function statusBadgeClass(status) {
+    if (status === "UNDERPERFORMANCE") return "badge-red";
+    if (status === "ABOVE EXPECTED")   return "badge-blue";
+    if (status === "NORMAL")           return "badge-green";
+    return "badge-grey";
+}
+
 async function loadAnomalies() {
     try {
-        const res  = await fetch(`${API_BASE}/api/unseen-anomalies`);
+        const res  = await fetch(`${API_BASE}/api/unseen-anomalies?include_all=true`);
         if (!res.ok) throw new Error("Failed to load");
         const data = await res.json();
         allAnomalies = data.anomalies || [];
+        allRecords   = data.records || allAnomalies;
 
-        document.getElementById("kpi-total").textContent     = data.total_test_records.toLocaleString();
-        document.getElementById("kpi-anomalies").textContent = data.total_anomalies_detected;
-        document.getElementById("kpi-pct").textContent       =
-            `${((data.total_anomalies_detected / data.total_test_records)*100).toFixed(2)}% of records`;
-        document.getElementById("kpi-p1").textContent = data.plant_1_anomalies;
-        document.getElementById("kpi-p2").textContent = data.plant_2_anomalies;
+        document.getElementById("kpi-total").textContent  = data.total_test_records.toLocaleString();
+        document.getElementById("kpi-pct").textContent    =
+            `${data.total_anomalies_detected} anomalies (${((data.total_anomalies_detected / data.total_test_records)*100).toFixed(2)}%)`;
+        document.getElementById("kpi-normal").textContent = data.normal_count.toLocaleString();
+        document.getElementById("kpi-under").textContent  = data.underperformance_count.toLocaleString();
+        document.getElementById("kpi-above").textContent  = data.above_expected_count.toLocaleString();
 
         renderAnomaliesTable();
 
@@ -212,19 +229,36 @@ async function loadAnomalies() {
 }
 
 function renderAnomaliesTable() {
-    const filter   = document.getElementById("select-plant-filter").value;
-    const filtered = filter === "ALL" ? allAnomalies
-                     : allAnomalies.filter(a => String(a.plant_id) === filter);
-    const tbody    = document.getElementById("anomalies-table-body");
+    const statusFilter = document.getElementById("select-status-filter").value;
+    const plantFilter  = document.getElementById("select-plant-filter").value;
+    const searchQuery  = (document.getElementById("input-search-ts").value || "").trim().toLowerCase();
 
-    if (!filtered.length) {
-        tbody.innerHTML = `<tr><td colspan="11" class="loading">No deviations match the selected filter.</td></tr>`;
+    let source = statusFilter === "ANOMALIES" ? allAnomalies : allRecords;
+    if (statusFilter !== "ANOMALIES" && statusFilter !== "ALL") {
+        source = source.filter(a => (a.status || a.deviation_type) === statusFilter);
+    }
+    if (plantFilter !== "ALL") {
+        source = source.filter(a => String(a.plant_id) === plantFilter);
+    }
+    if (searchQuery) {
+        source = source.filter(a => a.timestamp.toLowerCase().includes(searchQuery));
+    }
+
+    document.getElementById("table-count-sub").textContent = `Showing ${source.length} records`;
+    const tbody = document.getElementById("anomalies-table-body");
+
+    if (!source.length) {
+        tbody.innerHTML = `<tr><td colspan="11" class="loading">No records match the selected filters.</td></tr>`;
         return;
     }
 
-    tbody.innerHTML = filtered.map((a, i) => {
+    const displayRows = source.slice(0, 150);
+    tbody.innerHTML = displayRows.map((a, i) => {
         const isSelected = currentEvidence && currentEvidence.timestamp === a.timestamp;
-        const zeroBadge  = a.zero_inverters !== null
+        const st = a.status || a.deviation_type;
+        const dev = a.deviation !== undefined && a.deviation !== null ? a.deviation : (a.actual_kw - a.predicted_kw);
+        const sign = dev > 0 ? "+" : "";
+        const zeroBadge = a.zero_inverters !== null && a.zero_inverters !== undefined
             ? `<span class="badge ${a.zero_inverters > 0 ? 'badge-red' : 'badge-green'}">${a.zero_inverters} / ${a.total_inverters || 22}</span>`
             : `<span class="text-muted">N/A</span>`;
         return `
@@ -235,9 +269,9 @@ function renderAnomaliesTable() {
                 <td class="text-mono">${a.irradiation.toFixed(4)}</td>
                 <td class="text-mono">${a.actual_kw.toFixed(0)}</td>
                 <td class="text-mono">${a.predicted_kw.toFixed(0)}</td>
-                <td class="text-mono text-red">${a.abs_error_kw.toFixed(0)}</td>
-                <td class="text-mono text-muted">${a.threshold_kw.toFixed(0)}</td>
-                <td><span class="badge ${a.deviation_type === 'UNDERPERFORMANCE' ? 'badge-red' : 'badge-green'}">${a.deviation_type}</span></td>
+                <td class="text-mono ${st === 'UNDERPERFORMANCE' ? 'text-red' : st === 'NORMAL' ? 'text-green' : ''}" style="${st === 'ABOVE EXPECTED' ? 'color:#1d4ed8;' : ''}">${sign}${dev.toFixed(0)}</td>
+                <td class="text-mono text-muted">±${a.threshold_kw.toFixed(0)}</td>
+                <td><span class="badge ${statusBadgeClass(st)}">${st}</span></td>
                 <td>${zeroBadge}</td>
                 <td><button class="btn btn-secondary btn-sm" onclick="inspectInverters('${a.timestamp}')">Inspect inverters</button></td>
             </tr>
@@ -339,7 +373,12 @@ function renderTimelineChart(timeline, targetTs) {
 async function saveDrilldownToMySQL() {
     if (!currentEvidence) return;
     const c    = currentEvidence;
-    const anom = allAnomalies.find(a => a.timestamp === c.timestamp) || {};
+    const anom = allRecords.find(a => a.timestamp === c.timestamp) || allAnomalies.find(a => a.timestamp === c.timestamp) || {};
+    const status = anom.status || anom.deviation_type;
+    if (!status) {
+        showToast("Cannot save: deviation classification unavailable for this timestamp.", "error");
+        return;
+    }
     const payload = {
         plant_id:            c.plant_id,
         timestamp_recorded:  c.timestamp,
@@ -347,15 +386,17 @@ async function saveDrilldownToMySQL() {
         module_temp:         anom.module_temperature || 40.0,
         ambient_temp:        anom.ambient_temperature || 28.0,
         actual_kw:           c.total_fleet_ac_kw,
-        predicted_kw:        anom.predicted_kw || 13500.0,
-        abs_error_kw:        anom.abs_error_kw || 11000.0,
+        predicted_kw:        anom.predicted_kw,
+        deviation:           anom.deviation,
+        abs_error_kw:        anom.abs_error_kw,
         threshold_kw:        anom.threshold_kw || 4673.13,
-        deviation_type:      anom.deviation_type || "UNDERPERFORMANCE",
-        weather_association: `${anom.deviation_type || 'Deviation'} event under ${anom.irradiation || '—'} kW/m² irradiance.`,
+        deviation_type:      status,
+        is_anomaly:          anom.is_anomaly,
+        weather_association: `${status} event under ${anom.irradiation || '—'} kW/m² irradiance.`,
         zero_inverters:      c.zero_ac_inverters,
         investigator_role:   "Fleet Reliability Engineer",
         supporting_evidence: `Inspected ${c.total_inverters} inverters at ${c.timestamp}. Status: ${c.fleet_status}. Zero-output: ${c.zero_ac_inverters}/${c.total_inverters}. Total AC: ${c.total_fleet_ac_kw} kW.`,
-        verification_status: c.zero_ac_inverters > 0 ? "CONFIRMED_INVERTER_OUTAGE" : "CONFIRMED_CURTAILMENT",
+        verification_status: c.zero_ac_inverters > 0 ? "CONFIRMED_INVERTER_OUTAGE" : (anom.is_anomaly ? "UNDER_REVIEW" : "NORMAL_VERIFIED"),
     };
     const saved = await saveDeviationToDatabase(payload);
     if (saved) {

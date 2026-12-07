@@ -136,9 +136,11 @@ def initialize_database():
             ambient_temp DECIMAL(8, 4) NOT NULL,
             actual_kw DECIMAL(10, 2) NOT NULL,
             predicted_kw DECIMAL(10, 2) NOT NULL,
+            deviation DECIMAL(10, 2) NOT NULL,
             abs_error_kw DECIMAL(10, 2) NOT NULL,
             threshold_kw DECIMAL(10, 2) NOT NULL,
             deviation_type VARCHAR(50) NOT NULL,
+            is_anomaly BOOLEAN NOT NULL,
             weather_association VARCHAR(255) NOT NULL,
             zero_inverters INT NOT NULL,
             investigator_role VARCHAR(100) NOT NULL,
@@ -154,18 +156,21 @@ def initialize_database():
         insert_sql = """
         INSERT INTO deviation_investigations (
             id, plant_id, timestamp_recorded, irradiation, module_temp, ambient_temp,
-            actual_kw, predicted_kw, abs_error_kw, threshold_kw, deviation_type,
-            weather_association, zero_inverters, investigator_role, supporting_evidence,
+            actual_kw, predicted_kw, deviation, abs_error_kw, threshold_kw, deviation_type,
+            is_anomaly, weather_association, zero_inverters, investigator_role, supporting_evidence,
             verification_status
         ) VALUES (
             %(id)s, %(plant_id)s, %(timestamp_recorded)s, %(irradiation)s, %(module_temp)s, %(ambient_temp)s,
-            %(actual_kw)s, %(predicted_kw)s, %(abs_error_kw)s, %(threshold_kw)s, %(deviation_type)s,
-            %(weather_association)s, %(zero_inverters)s, %(investigator_role)s, %(supporting_evidence)s,
+            %(actual_kw)s, %(predicted_kw)s, %(deviation)s, %(abs_error_kw)s, %(threshold_kw)s, %(deviation_type)s,
+            %(is_anomaly)s, %(weather_association)s, %(zero_inverters)s, %(investigator_role)s, %(supporting_evidence)s,
             %(verification_status)s
         );
         """
         for rec in SEED_RECORDS:
-            cursor.execute(insert_sql, rec)
+            rec_copy = dict(rec)
+            rec_copy["deviation"] = round(rec_copy["actual_kw"] - rec_copy["predicted_kw"], 2)
+            rec_copy["is_anomaly"] = abs(rec_copy["deviation"]) > rec_copy["threshold_kw"]
+            cursor.execute(insert_sql, rec_copy)
 
         conn.commit()
         print(f"Successfully inserted {len(SEED_RECORDS)} real anomalous investigation records!")

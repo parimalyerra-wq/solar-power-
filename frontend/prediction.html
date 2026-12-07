@@ -49,7 +49,8 @@
         <div class="d-flex flex-wrap gap-1 align-center justify-between">
             <div class="d-flex flex-wrap gap-1">
                 <button class="btn btn-secondary btn-sm" id="btn-fetch-normal">Load normal row</button>
-                <button class="btn btn-secondary btn-sm" id="btn-fetch-anomaly">Load anomaly row</button>
+                <button class="btn btn-secondary btn-sm" id="btn-fetch-anomaly">Load underperformance row</button>
+                <button class="btn btn-secondary btn-sm" id="btn-fetch-above" onclick="fetchKaggleSample('above_expected')">Load above-expected row</button>
             </div>
             <div class="d-flex gap-1 align-center flex-wrap">
                 <input type="text" id="input-weather-city" class="form-control"
@@ -81,9 +82,9 @@
                     <div class="kpi-sub">fleet telemetry</div>
                 </div>
                 <div class="kpi-card">
-                    <div class="kpi-label">Absolute Error</div>
+                    <div class="kpi-label">Signed Deviation</div>
                     <div class="kpi-value" id="res-error-kw">—</div>
-                    <div class="kpi-sub">|actual − predicted|</div>
+                    <div class="kpi-sub" id="res-abs-error-sub">actual − predicted</div>
                 </div>
                 <div class="kpi-card">
                     <div class="kpi-label">95th-pct Threshold</div>
@@ -230,31 +231,44 @@ async function runPredictForm() {
 
         // KPI cards
         document.getElementById("res-pred-kw").textContent =
-            `${data.predicted_ac_power_kw.toFixed(2)} kW`;
+            `${data.predicted_ac_power.toFixed(2)} kW`;
         document.getElementById("res-actual-kw").textContent =
-            data.actual_ac_power_kw !== null ? `${data.actual_ac_power_kw.toFixed(2)} kW` : "—";
-        document.getElementById("res-error-kw").textContent =
-            data.abs_error_kw !== null ? `${data.abs_error_kw.toFixed(2)} kW` : "—";
-        document.getElementById("res-threshold-kw").textContent =
-            `${data.threshold_kw.toFixed(2)} kW`;
+            data.actual_ac_power !== null ? `${data.actual_ac_power.toFixed(2)} kW` : "—";
 
-        // Error value colour
         const errEl = document.getElementById("res-error-kw");
-        errEl.className = `kpi-value ${data.is_anomaly ? "error" : ""}`;
+        const absSub = document.getElementById("res-abs-error-sub");
+        if (data.deviation !== null && data.deviation !== undefined) {
+            const sign = data.deviation > 0 ? "+" : "";
+            errEl.textContent = `${sign}${data.deviation.toFixed(2)} kW`;
+            absSub.textContent = `|dev| = ${data.absolute_deviation.toFixed(2)} kW`;
+            errEl.className = `kpi-value ${data.status === 'UNDERPERFORMANCE' ? 'error' : data.status === 'NORMAL' ? 'accent' : ''}`;
+            if (data.status === "ABOVE EXPECTED") errEl.style.color = "#1d4ed8";
+            else errEl.style.color = "";
+        } else {
+            errEl.textContent = "—";
+            errEl.className = "kpi-value";
+            errEl.style.color = "";
+            absSub.textContent = "actual − predicted";
+        }
+        document.getElementById("res-threshold-kw").textContent =
+            `±${data.threshold.toFixed(2)} kW`;
 
         // Status badge
         const badge  = document.getElementById("badge-anomaly-status");
         const devEl  = document.getElementById("badge-deviation-type");
-        devEl.textContent = data.deviation_type ? `Type: ${data.deviation_type}` : "";
+        devEl.textContent = data.status ? `Classification: ${data.status}` : "Forecast only (no actual power)";
 
-        if (data.is_anomaly === true) {
+        if (data.status === "UNDERPERFORMANCE") {
             badge.className   = "badge badge-red";
-            badge.textContent = "Deviation Detected — exceeds 95th-percentile";
-        } else if (data.is_anomaly === false) {
-            badge.className   = "badge badge-green";
-            badge.textContent = "Nominal Operation";
-        } else {
+            badge.textContent = "UNDERPERFORMANCE (Anomaly)";
+        } else if (data.status === "ABOVE EXPECTED") {
             badge.className   = "badge badge-blue";
+            badge.textContent = "ABOVE EXPECTED (Anomaly)";
+        } else if (data.status === "NORMAL") {
+            badge.className   = "badge badge-green";
+            badge.textContent = "NORMAL (Within Threshold)";
+        } else {
+            badge.className   = "badge badge-grey";
             badge.textContent = "Forecast Generated";
         }
 
@@ -277,11 +291,11 @@ async function runPredictForm() {
             <div class="feature-cell"><span class="fc-name">IRR_CHANGE   </span><span class="fc-value">${f.IRR_CHANGE.toFixed(4)}</span></div>
         `;
 
-        // Save button
+        // Save button (enabled whenever actual_ac_power was provided)
         const saveBtn = document.getElementById("btn-save-log");
-        if (data.is_anomaly === true) {
+        if (data.status !== null && data.status !== undefined) {
             saveBtn.disabled  = false;
-            saveBtn.className = "btn btn-warn btn-sm";
+            saveBtn.className = data.is_anomaly ? "btn btn-warn btn-sm" : "btn btn-outline-accent btn-sm";
         } else {
             saveBtn.disabled  = true;
             saveBtn.className = "btn btn-secondary btn-sm";
@@ -296,7 +310,7 @@ async function runPredictForm() {
 }
 
 async function triggerSaveInvestigation() {
-    if (!latestPredictionResult) return;
+    if (!latestPredictionResult || latestPredictionResult.status === null) return;
     const r = latestPredictionResult;
     const payload = {
         plant_id:             r.plant_id,
@@ -304,16 +318,18 @@ async function triggerSaveInvestigation() {
         irradiation:          r.features.IRRADIATION,
         module_temp:          r.features.MODULE_TEMPERATURE,
         ambient_temp:         r.features.AMBIENT_TEMPERATURE,
-        actual_kw:            r.actual_ac_power_kw || 0.0,
-        predicted_kw:         r.predicted_ac_power_kw,
-        abs_error_kw:         r.abs_error_kw || 0.0,
-        threshold_kw:         r.threshold_kw,
-        deviation_type:       r.deviation_type || "UNDERPERFORMANCE",
+        actual_kw:            r.actual_ac_power,
+        predicted_kw:         r.predicted_ac_power,
+        deviation:            r.deviation,
+        abs_error_kw:         r.absolute_deviation,
+        threshold_kw:         r.threshold,
+        deviation_type:       r.status,
+        is_anomaly:           r.is_anomaly,
         weather_association:  r.diagnosis.slice(0, 240),
         zero_inverters:       0,
         investigator_role:    "Plant Operator",
-        supporting_evidence:  `Residual ${r.abs_error_kw} kW exceeded ${r.threshold_kw} kW threshold under ${r.features.IRRADIATION} kW/m² irradiance.`,
-        verification_status:  "UNDER_REVIEW",
+        supporting_evidence:  `Status: ${r.status}. Signed deviation ${r.deviation} kW against ±${r.threshold} kW threshold under ${r.features.IRRADIATION} kW/m² irradiance.`,
+        verification_status:  r.is_anomaly ? "UNDER_REVIEW" : "NORMAL_VERIFIED",
     };
     const saved = await saveDeviationToDatabase(payload);
     if (saved) {

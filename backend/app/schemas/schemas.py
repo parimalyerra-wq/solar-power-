@@ -1,6 +1,6 @@
 """
 Pydantic schemas for request/response validation.
-Preserves all original field definitions exactly.
+Includes both legacy field names and canonical deviation classification fields.
 """
 
 from typing import Optional, Dict
@@ -23,11 +23,20 @@ class PredictResponse(BaseModel):
     plant_enc: int
     timestamp: str
     features: Dict[str, float]
+    # Canonical fields
+    predicted_ac_power: float
+    actual_ac_power: Optional[float]
+    deviation: Optional[float]
+    absolute_deviation: Optional[float]
+    threshold: float
+    status: Optional[str]
+    performance_type: Optional[str]
+    is_anomaly: Optional[bool]
+    # Backwards-compatible aliases
     predicted_ac_power_kw: float
     actual_ac_power_kw: Optional[float]
     abs_error_kw: Optional[float]
     threshold_kw: float
-    is_anomaly: Optional[bool]
     deviation_type: Optional[str]
     diagnosis: str
 
@@ -40,9 +49,11 @@ class InvestigationCreate(BaseModel):
     ambient_temp: float
     actual_kw: float
     predicted_kw: float
-    abs_error_kw: float
-    threshold_kw: float
-    deviation_type: str
+    abs_error_kw: Optional[float] = None
+    threshold_kw: Optional[float] = None
+    deviation: Optional[float] = None
+    deviation_type: Optional[str] = None
+    is_anomaly: Optional[bool] = None
     weather_association: str
     zero_inverters: int = 0
     investigator_role: str
@@ -60,7 +71,9 @@ class InvestigationUpdate(BaseModel):
     predicted_kw: Optional[float] = None
     abs_error_kw: Optional[float] = None
     threshold_kw: Optional[float] = None
+    deviation: Optional[float] = None
     deviation_type: Optional[str] = None
+    is_anomaly: Optional[bool] = None
     weather_association: Optional[str] = None
     zero_inverters: Optional[int] = None
     investigator_role: Optional[str] = None

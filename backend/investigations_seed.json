@@ -16,7 +16,9 @@
         "investigator_role": "Senior Grid Integration Specialist",
         "supporting_evidence": "Fleet-wide simultaneous power reduction across all 22 inverters (each generating 55-119 kW) confirming external grid export curtailment or system-level ramp rate limit rather than localized hardware disconnect",
         "verification_status": "CONFIRMED_CURTAILMENT",
-        "created_at": "2026-11-21 15:17:30"
+        "created_at": "2026-11-21 15:17:30",
+        "deviation": -12222.5,
+        "is_anomaly": true
     },
     {
         "id": 4,
@@ -35,7 +37,9 @@
         "investigator_role": "Substation Operations Director",
         "supporting_evidence": "Critical multi-inverter shutdown: 8 out of 22 inverters (36.4% of total capacity) completely tripped to 0.0 kW under peak solar irradiance, caused by over-temperature protection tripping on central combiner boxes",
         "verification_status": "CONFIRMED_INVERTER_OUTAGE",
-        "created_at": "2026-11-21 15:17:30"
+        "created_at": "2026-11-21 15:17:30",
+        "deviation": -9000.28,
+        "is_anomaly": true
     },
     {
         "id": 2,
@@ -54,7 +58,9 @@
         "investigator_role": "Photovoltaic Systems Field Engineer",
         "supporting_evidence": "Fleet generating only 35.7% of expected capacity despite high clear-sky sun; telemetry indicates pre-fault partial string degradation 45 minutes prior to multi-inverter breaker trip",
         "verification_status": "CONFIRMED_STRING_DEGRADATION",
-        "created_at": "2026-11-21 15:17:30"
+        "created_at": "2026-11-21 15:17:30",
+        "deviation": -10550.8,
+        "is_anomaly": true
     },
     {
         "id": 3,
@@ -65,7 +71,7 @@
         "ambient_temp": 29.4208,
         "actual_kw": 1287.88,
         "predicted_kw": 10571.09,
-        "abs_error_kw": 9283.22,
+        "abs_error_kw": 9283.21,
         "threshold_kw": 4673.13,
         "deviation_type": "UNDERPERFORMANCE",
         "weather_association": "Midday solar variability with elevated thermal accumulation (module temperature 42.38\u00b0C, ambient 29.42\u00b0C)",
@@ -73,6 +79,8 @@
         "investigator_role": "Solar Operations Reliability Analyst",
         "supporting_evidence": "Actual AC generation suppressed to 1287.88 kW against expected 10571.09 kW; transient cloud cover combined with high thermal cell derating led to severe power mismatch",
         "verification_status": "CONFIRMED_THERMAL_TRANSIENT",
-        "created_at": "2026-11-21 15:17:30"
+        "created_at": "2026-11-21 15:17:30",
+        "deviation": -9283.21,
+        "is_anomaly": true
     }
 ]

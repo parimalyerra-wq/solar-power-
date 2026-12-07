@@ -13,6 +13,14 @@ from typing import Optional, Dict, Any, Tuple
 import pandas as pd
 import numpy as np
 
+from app.services.deviation_classifier import (
+    classify_deviation,
+    get_threshold_for_plant,
+    STATUS_UNDERPERFORMANCE,
+    STATUS_ABOVE_EXPECTED,
+    STATUS_NORMAL,
+)
+
 # ── Paths ──────────────────────────────────────────────────────────────────────
 BASE_DIR           = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MODEL_BUNDLE_PATH  = os.path.join(BASE_DIR, "ml_models", "solar_model_bundle.pkl")
@@ -67,13 +75,21 @@ try:
     # Unseen chronological test period (after training cutoff)
     unseen_test_df = df_daytime[df_daytime["DATE_TIME"] > "2020-06-11 10:00:00"].copy()
     if calibration_model is not None and not unseen_test_df.empty:
-        unseen_test_df["PREDICTED_KW"]    = calibration_model.predict(unseen_test_df[FEATURES])
-        unseen_test_df["ERROR_KW"]        = unseen_test_df["AC_POWER_PLANT"] - unseen_test_df["PREDICTED_KW"]
-        unseen_test_df["ABS_ERROR_KW"]    = unseen_test_df["ERROR_KW"].abs()
+        raw_preds = calibration_model.predict(unseen_test_df[FEATURES])
+        unseen_test_df["PREDICTED_KW"]    = np.maximum(0.0, np.round(raw_preds, 2))
         unseen_test_df["THRESHOLD_KW"]    = unseen_test_df["PLANT_ENC"].map(ANOMALY_THRESHOLDS)
-        unseen_test_df["IS_ANOMALY"]      = unseen_test_df["ABS_ERROR_KW"] > unseen_test_df["THRESHOLD_KW"]
-        unseen_test_df["DEVIATION_TYPE"]  = np.where(unseen_test_df["ERROR_KW"] < 0,
-                                                     "UNDERPERFORMANCE", "ABOVE_EXPECTED")
+        classified = [
+            classify_deviation(a, p, t)
+            for a, p, t in zip(
+                unseen_test_df["AC_POWER_PLANT"],
+                unseen_test_df["PREDICTED_KW"],
+                unseen_test_df["THRESHOLD_KW"],
+            )
+        ]
+        unseen_test_df["ERROR_KW"]       = [c["deviation"] for c in classified]
+        unseen_test_df["ABS_ERROR_KW"]   = [c["absolute_deviation"] for c in classified]
+        unseen_test_df["IS_ANOMALY"]     = [c["is_anomaly"] for c in classified]
+        unseen_test_df["DEVIATION_TYPE"] = [c["status"] for c in classified]
 
     print(f"[ML] Daytime dataset: {len(df_daytime)} rows | Unseen test rows: {len(unseen_test_df)}")
 except Exception as e:
@@ -107,7 +123,7 @@ def build_diagnosis(pred_kw: float, actual: Optional[float], abs_error: Optional
         )
 
     if is_anomaly:
-        if deviation_type == "UNDERPERFORMANCE":
+        if deviation_type == STATUS_UNDERPERFORMANCE:
             if irradiation > 0.4 and temp_gap > 15.0:
                 return (
                     f"Significant underperformance deviation ({abs_error:.1f} kW deficit) under strong irradiance "
@@ -130,18 +146,17 @@ def build_diagnosis(pred_kw: float, actual: Optional[float], abs_error: Optional
                     f"({irradiation:.3f} kW/m²). Exceeds {threshold_kw:.1f} kW boundary. "
                     f"Diffuse irradiance dynamics or localized cloud transients may account for this deviation."
                 )
-        else:
+        elif deviation_type == STATUS_ABOVE_EXPECTED:
             return (
                 f"Generation exceeds model forecast by {abs_error:.1f} kW under "
-                f"{irradiation:.3f} kW/m² irradiance. "
+                f"{irradiation:.3f} kW/m² irradiance (above +{threshold_kw:.1f} kW threshold). "
                 f"Typically driven by cloud-edge reflection enhancement or superior module wind cooling."
             )
-    else:
-        return (
-            f"Fleet operation is nominal. Prediction error ({abs_error:.1f} kW) is within the "
-            f"plant's 95th-percentile calibration boundary ({threshold_kw:.1f} kW). "
-            f"Generation accurately tracks solar resource dynamics."
-        )
+    return (
+        f"Operation is NORMAL. Signed deviation ({actual - pred_kw:+.1f} kW, absolute {abs_error:.1f} kW) "
+        f"is within the plant's 95th-percentile calibration boundary (±{threshold_kw:.1f} kW). "
+        f"Generation tracks solar resource dynamics as expected."
+    )
 
 
 def run_prediction(
@@ -159,7 +174,8 @@ def run_prediction(
     if calibration_model is None:
         raise RuntimeError("ML calibration model is not loaded.")
 
-    plant_enc = PLANT_MAPPING.get(plant_id, 1 if plant_id == 4136001 else 0)
+    threshold_exact = get_threshold_for_plant(plant_id, PLANT_MAPPING, ANOMALY_THRESHOLDS)
+    plant_enc = PLANT_MAPPING[plant_id]
 
     # Resolve hour and display timestamp
     if hour is not None:
@@ -196,21 +212,15 @@ def run_prediction(
     }
 
     X_input  = pd.DataFrame([feature_dict])[FEATURES]
-    pred_kw  = float(calibration_model.predict(X_input)[0])
-    pred_kw  = max(0.0, round(pred_kw, 2))
+    raw_pred = float(calibration_model.predict(X_input)[0])
+    # Physically invalid negative AC power predictions are clamped to 0.0 kW
+    pred_kw  = max(0.0, round(raw_pred, 2))
 
-    threshold_kw = ANOMALY_THRESHOLDS.get(plant_enc, 4673.13 if plant_enc == 1 else 2168.70)
-    abs_error    = None
-    is_anomaly   = None
-    deviation_type = None
-
-    if actual_ac_power is not None:
-        error          = actual_ac_power - pred_kw
-        abs_error      = round(abs(error), 2)
-        is_anomaly     = bool(abs_error > threshold_kw)
-        deviation_type = ("UNDERPERFORMANCE" if error < 0
-                          else "ABOVE_EXPECTED" if error > 0
-                          else "NOMINAL")
+    classification = classify_deviation(actual_ac_power, pred_kw, threshold_exact)
+    threshold_kw   = round(threshold_exact, 2)
+    abs_error      = classification["absolute_deviation"]
+    is_anomaly     = classification["is_anomaly"]
+    deviation_type = classification["status"]
 
     diagnosis = build_diagnosis(
         pred_kw, actual_ac_power, abs_error, is_anomaly, deviation_type,
@@ -218,15 +228,22 @@ def run_prediction(
     )
 
     return {
-        "plant_id":             plant_id,
-        "plant_enc":            plant_enc,
-        "timestamp":            time_display,
-        "features":             feature_dict,
+        "plant_id":              plant_id,
+        "plant_enc":             plant_enc,
+        "timestamp":             time_display,
+        "features":              feature_dict,
+        "predicted_ac_power":    pred_kw,
+        "actual_ac_power":       actual_ac_power,
+        "deviation":             classification["deviation"],
+        "absolute_deviation":    abs_error,
+        "threshold":             threshold_kw,
+        "status":                deviation_type,
+        "performance_type":      deviation_type,
+        "is_anomaly":            is_anomaly,
         "predicted_ac_power_kw": pred_kw,
-        "actual_ac_power_kw":   actual_ac_power,
-        "abs_error_kw":         abs_error,
-        "threshold_kw":         threshold_kw,
-        "is_anomaly":           is_anomaly,
-        "deviation_type":       deviation_type,
-        "diagnosis":            diagnosis,
+        "actual_ac_power_kw":    actual_ac_power,
+        "abs_error_kw":          abs_error,
+        "threshold_kw":          threshold_kw,
+        "deviation_type":        deviation_type,
+        "diagnosis":             diagnosis,
     }

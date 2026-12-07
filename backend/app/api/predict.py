@@ -38,6 +38,8 @@ def predict_solar_power(req: PredictRequest):
             actual_ac_power=req.actual_ac_power,
         )
         return PredictResponse(**result)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -58,7 +60,9 @@ def get_kaggle_sample(
     if isinstance(plant_id, int):
         filtered = filtered[filtered["PLANT_ID"] == plant_id]
 
-    if mode == "anomaly":
+    if mode == "above_expected":
+        subset = filtered[filtered["DEVIATION_TYPE"] == "ABOVE EXPECTED"].sort_values("ERROR_KW", ascending=False)
+    elif mode == "anomaly":
         subset = filtered[filtered["IS_ANOMALY"] == True].sort_values("ABS_ERROR_KW", ascending=False)
     else:
         subset = filtered[filtered["IS_ANOMALY"] == False]
@@ -82,8 +86,10 @@ def get_kaggle_sample(
         "irr_change":          round(float(row["IRR_CHANGE"]), 4),
         "actual_ac_power":     round(float(row["AC_POWER_PLANT"]), 2),
         "expected_predicted_kw": round(float(row["PREDICTED_KW"]), 2),
+        "deviation":             round(float(row["ERROR_KW"]), 2),
         "abs_error_kw":        round(float(row["ABS_ERROR_KW"]), 2),
         "threshold_kw":        round(float(row["THRESHOLD_KW"]), 2),
+        "status":              str(row["DEVIATION_TYPE"]),
     }
 
 
