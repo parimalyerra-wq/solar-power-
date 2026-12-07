@@ -105,7 +105,7 @@ def get_mysql_connection():
             port=port,
             user=user,
             password=env_password,
-            connection_timeout=3
+            connection_timeout=8
         )
         print(f"Connected to MySQL server on {host}:{port} as user '{user}'")
         return conn, True
@@ -125,10 +125,14 @@ def initialize_database():
 
     try:
         cursor = conn.cursor()
+        db_name = os.getenv("MYSQL_DATABASE", "solar_monitoring_db").strip() or "solar_monitoring_db"
 
-        # Create Database
-        cursor.execute("CREATE DATABASE IF NOT EXISTS solar_monitoring_db;")
-        cursor.execute("USE solar_monitoring_db;")
+        # Create Database if permitted, then select it
+        try:
+            cursor.execute(f"CREATE DATABASE IF NOT EXISTS `{db_name}`;")
+        except mysql.connector.Error:
+            pass
+        cursor.execute(f"USE `{db_name}`;")
 
         # Create Table
         cursor.execute("DROP TABLE IF EXISTS deviation_investigations;")
@@ -155,7 +159,7 @@ def initialize_database():
         );
         """
         cursor.execute(create_table_sql)
-        print("Created table 'deviation_investigations' in 'solar_monitoring_db'")
+        print(f"Created table 'deviation_investigations' in '{db_name}'")
 
         # Insert Seed Records
         insert_sql = """

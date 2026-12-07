@@ -10,7 +10,7 @@ By proxying through the backend:
 """
 
 from fastapi import APIRouter, HTTPException, Query
-from app.services.weather_service import get_solar_weather
+from app.services.weather_service import get_solar_weather, WeatherRateLimitError
 
 router = APIRouter(prefix="/api", tags=["Weather"])
 
@@ -30,6 +30,8 @@ async def weather(city: str = Query("Gandhinagar, Gujarat", description="City na
         return result
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))
+    except WeatherRateLimitError as e:
+        raise HTTPException(status_code=429, detail=str(e))
     except Exception as e:
         raise HTTPException(
             status_code=502,

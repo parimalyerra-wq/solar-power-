@@ -72,7 +72,7 @@ def _connect_mysql_with_status() -> Tuple[Optional[Any], Dict[str, Any]]:
             user=cfg["user"],
             password=cfg["password"],
             database=cfg["database"],
-            connection_timeout=3,
+            connection_timeout=5,
         )
         _ensure_schema(conn)
         return conn, {
