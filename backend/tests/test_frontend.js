@@ -100,6 +100,31 @@ console.log("Syntax OK: frontend/services/api.js");
                         }),
                 };
             }
+            if (url.includes("/api/weather")) {
+                return {
+                    ok: false,
+                    status: 429,
+                    statusText: "Too Many Requests",
+                    text: async () => JSON.stringify({ detail: "Open-Meteo rate limit (HTTP 429)" }),
+                };
+            }
+            if (url.includes("geocoding-api.open-meteo.com")) {
+                return {
+                    ok: true,
+                    status: 200,
+                    text: async () => JSON.stringify({ results: [{ name: "Gandhinagar", country: "India", latitude: 23.21, longitude: 72.68 }] }),
+                };
+            }
+            if (url.includes("api.open-meteo.com/v1/forecast")) {
+                return {
+                    ok: true,
+                    status: 200,
+                    text: async () => JSON.stringify({
+                        current: { time: "2026-12-07T12:00", temperature_2m: 28.0, weathercode: 0, windspeed_10m: 6.5, relative_humidity_2m: 45 },
+                        hourly: { time: ["2026-12-07T12:00"], shortwave_radiation: [650], direct_normal_irradiance: [550] },
+                    }),
+                };
+            }
             return { ok: true, status: 200, text: async () => "{}" };
         },
     };
@@ -149,6 +174,14 @@ console.log("Syntax OK: frontend/services/api.js");
     assert.strictEqual(fetchCalls.length, 1, "Overlapping health checks must be skipped");
     assert.strictEqual(fakeBadge.textContent, "JSON fallback (temp) · 4 logs");
     console.log("Verified: Overlapping health checks prevented & badge updated");
+
+    // Verify weather 429 falls back cleanly to browser-side Open-Meteo
+    fetchCalls = [];
+    await sandbox.fetchLiveSolarWeather();
+    assert(fetchCalls.some(c => c.url.includes("/api/weather")));
+    assert(fetchCalls.some(c => c.url.includes("geocoding-api.open-meteo.com")));
+    assert(fetchCalls.some(c => c.url.includes("api.open-meteo.com/v1/forecast")));
+    console.log("Verified: Weather HTTP 429 falls back to direct Open-Meteo cleanly");
 })().catch((err) => {
     console.error(err);
     process.exit(1);

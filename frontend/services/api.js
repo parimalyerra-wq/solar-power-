@@ -395,7 +395,80 @@ function setFieldValue(id, val) {
     setTimeout(() => el.classList.remove("field-flash"), 900);
 }
 
-// ── Weather auto-fill (calls backend proxy) ────────────────────────────────────
+// ── Weather auto-fill (backend proxy with browser-IP fallback on 429) ─────────
+const WMO_WEATHER_DESCRIPTIONS = {
+    0: "Clear sky", 1: "Mainly clear", 2: "Partly cloudy", 3: "Overcast",
+    45: "Foggy", 48: "Icy fog",
+    51: "Light drizzle", 53: "Moderate drizzle", 55: "Dense drizzle",
+    61: "Slight rain", 63: "Moderate rain", 65: "Heavy rain",
+    71: "Slight snow", 73: "Moderate snow", 75: "Heavy snow",
+    80: "Slight showers", 81: "Moderate showers", 82: "Violent showers",
+    95: "Thunderstorm", 96: "Thunderstorm with hail", 99: "Thunderstorm with heavy hail",
+};
+
+async function fetchLiveWeatherDirectFromOpenMeteo(city) {
+    const geoRes = await apiFetch(
+        `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=en&format=json`,
+        { timeoutMs: 12000 }
+    );
+    const results = geoRes?.results || [];
+    if (!results.length) {
+        throw new Error(`City '${city}' not found in geocoding service.`);
+    }
+    const r = results[0];
+    const wx = await apiFetch(
+        `https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(r.latitude)}&longitude=${encodeURIComponent(r.longitude)}` +
+        `&current=temperature_2m,weathercode,windspeed_10m,relative_humidity_2m` +
+        `&hourly=shortwave_radiation,direct_normal_irradiance&forecast_days=1&timezone=auto`,
+        { timeoutMs: 12000 }
+    );
+
+    const current = wx?.current || {};
+    const hourly  = wx?.hourly || {};
+    const ambientTemp = current.temperature_2m ?? null;
+    const weatherCode = current.weathercode ?? 0;
+    const windSpeed   = current.windspeed_10m ?? null;
+    const humidity    = current.relative_humidity_2m ?? null;
+    const description = WMO_WEATHER_DESCRIPTIONS[weatherCode] || `Code ${weatherCode}`;
+
+    const hourlyTimes = hourly.time || [];
+    const prefix = String(current.time || "").slice(0, 13);
+    let hourIdx = 0;
+    if (prefix && hourlyTimes.length) {
+        const found = hourlyTimes.findIndex(t => String(t).startsWith(prefix));
+        if (found >= 0) hourIdx = found;
+    }
+
+    const ghiW = hourly.shortwave_radiation?.[hourIdx] ?? null;
+    const dniW = hourly.direct_normal_irradiance?.[hourIdx] ?? null;
+    const irradianceKw = ghiW !== null ? Number((ghiW / 1000).toFixed(4)) : null;
+    const dniKw        = dniW !== null ? Number((dniW / 1000).toFixed(4)) : null;
+    const moduleTemp   = (ambientTemp !== null && irradianceKw !== null)
+        ? Number((ambientTemp + 26.0 * irradianceKw).toFixed(2))
+        : null;
+    const isDaytime = irradianceKw !== null && irradianceKw > 0.01;
+
+    return {
+        city:             [r.name || city, r.country || ""].filter(Boolean).join(", "),
+        latitude:         r.latitude,
+        longitude:        r.longitude,
+        ambient_temp_c:   ambientTemp,
+        module_temp_c:    moduleTemp,
+        irradiance_kw_m2: irradianceKw,
+        dni_kw_m2:        dniKw,
+        wind_speed_kmh:   windSpeed,
+        humidity_pct:     humidity,
+        weather_code:     weatherCode,
+        description,
+        is_daytime:       isDaytime,
+        note: isDaytime ? null : (
+            "Solar irradiance is currently zero or near-zero at this location " +
+            "(night-time or heavily overcast). The irradiance value cannot be used " +
+            "for a meaningful power prediction."
+        ),
+    };
+}
+
 async function fetchLiveSolarWeather() {
     const cityEl = document.getElementById("input-weather-city");
     const city = (cityEl ? cityEl.value.trim() : "") || "Gandhinagar, Gujarat";
@@ -404,7 +477,17 @@ async function fetchLiveSolarWeather() {
     if (btn) { btn.disabled = true; btn.textContent = "Fetching weather…"; }
 
     try {
-        const data = await apiFetch(`/api/weather?city=${encodeURIComponent(city)}`, { timeoutMs: 20000 });
+        let data;
+        try {
+            data = await apiFetch(`/api/weather?city=${encodeURIComponent(city)}`, { timeoutMs: 20000 });
+        } catch (backendErr) {
+            const rateLimited = backendErr && (
+                backendErr.status === 429 ||
+                (backendErr.status === 502 && /429|Too Many Requests/i.test(backendErr.message || ""))
+            );
+            if (!rateLimited) throw backendErr;
+            data = await fetchLiveWeatherDirectFromOpenMeteo(city);
+        }
 
         if (isFiniteNum(data.irradiance_kw_m2)) {
             setFieldValue("input-irradiation", data.irradiance_kw_m2);

@@ -37,6 +37,7 @@ class WeatherRateLimitError(Exception):
     """Raised when the upstream weather provider rate-limits requests (HTTP 429)."""
 
 
+_GEOCODE_CACHE: Dict[str, Dict[str, Any]] = {}
 _WEATHER_CACHE: Dict[str, Tuple[float, Dict[str, Any]]] = {}
 _WEATHER_CACHE_TTL_SECONDS = 600  # 10 minutes of real API response caching
 
@@ -87,7 +88,11 @@ async def _get_json(url: str, params: Dict[str, Any], timeout: float) -> Dict[st
 
 
 async def geocode_city(city: str) -> Dict[str, Any]:
-    """Resolve a city name to lat/lon using Open-Meteo geocoding."""
+    """Resolve a city name to lat/lon using Open-Meteo geocoding (cached)."""
+    key = city.strip().lower()
+    if key in _GEOCODE_CACHE:
+        return _GEOCODE_CACHE[key]
+
     data = await _get_json(
         GEOCODING_URL,
         {"name": city, "count": 1, "language": "en", "format": "json"},
@@ -99,12 +104,14 @@ async def geocode_city(city: str) -> Dict[str, Any]:
         raise ValueError(f"City '{city}' not found in geocoding service.")
 
     r = results[0]
-    return {
+    geo = {
         "city":    r.get("name", city),
         "country": r.get("country", ""),
         "lat":     r["latitude"],
         "lon":     r["longitude"],
     }
+    _GEOCODE_CACHE[key] = geo
+    return geo
 
 
 async def fetch_weather(lat: float, lon: float) -> Dict[str, Any]:
