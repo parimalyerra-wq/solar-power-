@@ -19,8 +19,27 @@ FIX:
 """
 
 import os
-import httpx
-from typing import Optional, Dict, Any
+import json
+import time
+import asyncio
+import urllib.request
+import urllib.parse
+import urllib.error
+from typing import Optional, Dict, Any, Tuple
+
+try:
+    import httpx
+except ImportError:
+    httpx = None
+
+
+class WeatherRateLimitError(Exception):
+    """Raised when the upstream weather provider rate-limits requests (HTTP 429)."""
+
+
+_GEOCODE_CACHE: Dict[str, Dict[str, Any]] = {}
+_WEATHER_CACHE: Dict[str, Tuple[float, Dict[str, Any]]] = {}
+_WEATHER_CACHE_TTL_SECONDS = 600  # 10 minutes of real API response caching
 
 
 GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
@@ -38,26 +57,61 @@ WMO_DESCRIPTIONS = {
 }
 
 
+async def _get_json(url: str, params: Dict[str, Any], timeout: float) -> Dict[str, Any]:
+    """Fetch JSON via httpx when installed, or stdlib urllib in a worker thread."""
+    if httpx is not None:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            resp = await client.get(url, params=params)
+            if resp.status_code == 429:
+                raise WeatherRateLimitError(
+                    "Open-Meteo rate limit (HTTP 429) reached from this server IP. Please retry shortly."
+                )
+            resp.raise_for_status()
+            return resp.json()
+
+    query = urllib.parse.urlencode(params)
+    full_url = f"{url}?{query}"
+
+    def _sync_fetch() -> Dict[str, Any]:
+        req = urllib.request.Request(full_url, headers={"Accept": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429:
+                raise WeatherRateLimitError(
+                    "Open-Meteo rate limit (HTTP 429) reached from this server IP. Please retry shortly."
+                ) from exc
+            raise
+
+    return await asyncio.to_thread(_sync_fetch)
+
+
 async def geocode_city(city: str) -> Dict[str, Any]:
-    """Resolve a city name to lat/lon using Open-Meteo geocoding."""
-    async with httpx.AsyncClient(timeout=8.0) as client:
-        resp = await client.get(GEOCODING_URL, params={
-            "name": city, "count": 1, "language": "en", "format": "json"
-        })
-        resp.raise_for_status()
-        data = resp.json()
+    """Resolve a city name to lat/lon using Open-Meteo geocoding (cached)."""
+    key = city.strip().lower()
+    if key in _GEOCODE_CACHE:
+        return _GEOCODE_CACHE[key]
+
+    data = await _get_json(
+        GEOCODING_URL,
+        {"name": city, "count": 1, "language": "en", "format": "json"},
+        timeout=8.0,
+    )
 
     results = data.get("results", [])
     if not results:
         raise ValueError(f"City '{city}' not found in geocoding service.")
 
     r = results[0]
-    return {
+    geo = {
         "city":    r.get("name", city),
         "country": r.get("country", ""),
         "lat":     r["latitude"],
         "lon":     r["longitude"],
     }
+    _GEOCODE_CACHE[key] = geo
+    return geo
 
 
 async def fetch_weather(lat: float, lon: float) -> Dict[str, Any]:
@@ -66,26 +120,39 @@ async def fetch_weather(lat: float, lon: float) -> Dict[str, Any]:
     Uses hourly[0] for shortwave_radiation (GHI) — the CORRECT approach
     since radiation fields are not available in Open-Meteo's current block.
     """
-    async with httpx.AsyncClient(timeout=10.0) as client:
-        resp = await client.get(WEATHER_URL, params={
+    return await _get_json(
+        WEATHER_URL,
+        {
             "latitude":  lat,
             "longitude": lon,
             "current":   "temperature_2m,weathercode,windspeed_10m,relative_humidity_2m",
             "hourly":    "shortwave_radiation,direct_normal_irradiance",
             "forecast_days": 1,
             "timezone":  "auto",
-        })
-        resp.raise_for_status()
-        return resp.json()
+        },
+        timeout=10.0,
+    )
 
 
 async def get_solar_weather(city: str) -> Dict[str, Any]:
     """
-    Full pipeline: geocode → fetch weather → extract and structure result.
-    Returns a dict ready to be served as a JSON API response.
+    Full pipeline: geocode -> fetch weather -> extract and structure result.
+    Caches real Open-Meteo responses for 10 minutes to reduce 429 rate limits
+    on shared cloud IPs (never uses fabricated data).
     """
-    geo   = await geocode_city(city)
-    data  = await fetch_weather(geo["lat"], geo["lon"])
+    cache_key = city.strip().lower()
+    now = time.time()
+    cached = _WEATHER_CACHE.get(cache_key)
+    if cached and (now - cached[0]) < _WEATHER_CACHE_TTL_SECONDS:
+        return cached[1]
+
+    try:
+        geo  = await geocode_city(city)
+        data = await fetch_weather(geo["lat"], geo["lon"])
+    except WeatherRateLimitError:
+        if cached:
+            return cached[1]
+        raise
 
     current = data.get("current", {})
     hourly  = data.get("hourly", {})
@@ -123,7 +190,7 @@ async def get_solar_weather(city: str) -> Dict[str, Any]:
 
     is_daytime = (irradiance_kw is not None and irradiance_kw > 0.01)
 
-    return {
+    result = {
         "city":           f"{geo['city']}, {geo['country']}".strip(", "),
         "latitude":       geo["lat"],
         "longitude":      geo["lon"],
@@ -142,3 +209,5 @@ async def get_solar_weather(city: str) -> Dict[str, Any]:
             "for a meaningful power prediction."
         ),
     }
+    _WEATHER_CACHE[cache_key] = (now, result)
+    return result

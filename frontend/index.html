@@ -44,9 +44,12 @@
 <main>
 <div class="page-wrapper">
 
-    <div class="page-heading">
-        <h1>Generation &amp; Deviation Overview</h1>
-        <p>Unseen chronological test period (2020-06-11 10:15 → 2020-06-17 18:30) evaluated by the calibrated SVR model against plant-specific 95th-percentile thresholds.</p>
+    <div class="page-heading d-flex justify-between align-center flex-wrap gap-1">
+        <div>
+            <h1>Generation &amp; Deviation Overview</h1>
+            <p>Chronological unseen test period (2020-06-11 10:15 → 2020-06-17 18:30) evaluated by the calibrated SVR model against plant-specific 95th-percentile thresholds.</p>
+        </div>
+        <a href="/static/deviations.html" class="btn btn-primary btn-sm">Inspect Deviations →</a>
     </div>
 
     <!-- KPI row: Total, Normal, Underperformance, Above Expected -->
@@ -73,42 +76,62 @@
         </div>
     </div>
 
-    <!-- Charts row: Actual vs Predicted + Status Distribution Pie -->
+    <!-- Charts row: Full Chronological Series + Status Distribution Pie -->
     <div class="two-col-7-5 section-gap">
         <div class="chart-container">
-            <div class="chart-title">Actual vs Predicted AC Power — Anomaly Events</div>
-            <canvas id="comparisonChart"></canvas>
+            <div class="d-flex justify-between align-center flex-wrap gap-1 mb-1">
+                <div>
+                    <div class="chart-title" style="margin-bottom:0.15rem;" id="chart-heading">
+                        Actual vs Predicted AC Power — Complete Unseen Test Period
+                    </div>
+                    <div class="text-xs text-muted" id="chart-summary">
+                        Loading full chronological series (normal + anomalous readings)…
+                    </div>
+                </div>
+                <div class="d-flex align-center gap-1">
+                    <label for="chart-plant-select" class="text-xs text-muted">Plant:</label>
+                    <select id="chart-plant-select" class="form-control" style="width:auto;font-size:.8125rem;" onchange="loadComparisonChart()">
+                        <option value="4136001">Plant 2 (4136001)</option>
+                        <option value="4135001">Plant 1 (4135001)</option>
+                    </select>
+                </div>
+            </div>
+            <div id="chart-error-box" style="display:none;" class="error-state mb-1"></div>
+            <div class="chart-canvas-wrap">
+                <canvas id="comparisonChart"></canvas>
+            </div>
         </div>
         <div class="chart-container">
             <div class="chart-title">Deviation Classification Distribution</div>
-            <canvas id="statusPieChart"></canvas>
+            <div class="chart-canvas-wrap">
+                <canvas id="statusPieChart"></canvas>
+            </div>
         </div>
     </div>
 
-    <!-- Plant-wise summary + Live Weather -->
+    <!-- Model summary + Live Weather -->
     <div class="two-col section-gap">
 
         <div class="panel">
             <div class="panel-header">
                 <div>
-                    <div class="panel-title">Plant-Wise Performance Summary</div>
-                    <div class="panel-sub">Calibrated 95th-percentile residual thresholds</div>
+                    <div class="panel-title">SVR Calibration Model — Performance Summary</div>
+                    <div class="panel-sub">Metrics computed directly on held-out and unseen test sets</div>
                 </div>
+                <a href="/static/research.html" class="btn btn-secondary btn-sm">Details →</a>
             </div>
             <div class="table-container">
                 <table>
                     <thead>
                         <tr>
-                            <th>Plant ID</th>
-                            <th>Total</th>
-                            <th>Normal</th>
-                            <th>Underperf.</th>
-                            <th>Above Exp.</th>
-                            <th>Threshold (kW)</th>
+                            <th>Evaluation Set</th>
+                            <th class="text-right">MAE (kW)</th>
+                            <th class="text-right">RMSE (kW)</th>
+                            <th class="text-right">R²</th>
                         </tr>
                     </thead>
-                    <tbody id="plant-summary-body">
-                        <tr><td colspan="6" class="loading">Loading plant summary…</td></tr>
+                    <tbody id="metrics-table-body">
+                        <tr><td colspan="4" class="loading">Loading model metrics…</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -117,8 +140,8 @@
         <div class="panel">
             <div class="panel-header">
                 <div>
-                    <div class="panel-title">Live Weather</div>
-                    <div class="panel-sub">Open-Meteo · real data only</div>
+                    <div class="panel-title">Live Site Weather</div>
+                    <div class="panel-sub">Open-Meteo API · proxied via FastAPI</div>
                 </div>
             </div>
             <div class="form-group d-flex gap-1">
@@ -126,19 +149,46 @@
                     value="Gandhinagar, Gujarat" placeholder="City name">
                 <button class="btn btn-outline-accent" id="btn-fetch-weather">Fetch live weather</button>
             </div>
-            <div id="weather-panel" class="weather-panel">
-                <p class="text-muted text-sm">Click "Fetch live weather" to load real weather data for your site.</p>
+            <div id="weather-panel" class="weather-panel" style="display:block;">
+                <p class="text-muted text-sm">Click "Fetch live weather" to inspect current solar irradiance and temperature for any site.</p>
             </div>
         </div>
 
     </div>
 
-    <!-- Model metrics + Recent deviations -->
+    <!-- Plant-wise summary -->
     <div class="section-gap panel">
         <div class="panel-header">
             <div>
-                <div class="panel-title">Top Performance Deviations (All Categories)</div>
-                <div class="panel-sub">Ranked by absolute deviation · shows both UNDERPERFORMANCE and ABOVE EXPECTED</div>
+                <div class="panel-title">Plant-Wise Performance Summary</div>
+                <div class="panel-sub">Calibrated 95th-percentile residual thresholds</div>
+            </div>
+        </div>
+        <div class="table-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Plant ID</th>
+                        <th>Total</th>
+                        <th>Normal</th>
+                        <th>Underperf.</th>
+                        <th>Above Exp.</th>
+                        <th>Threshold (kW)</th>
+                    </tr>
+                </thead>
+                <tbody id="plant-summary-body">
+                    <tr><td colspan="6" class="loading">Loading plant summary…</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Deviation summary table -->
+    <div class="section-gap panel">
+        <div class="panel-header">
+            <div>
+                <div class="panel-title">Top Flagged Performance Deviations (All Categories)</div>
+                <div class="panel-sub">Provisional alerts ranked by absolute residual error · shows both UNDERPERFORMANCE and ABOVE EXPECTED</div>
             </div>
             <a href="/static/deviations.html" class="btn btn-secondary btn-sm">View all records →</a>
         </div>
@@ -148,39 +198,16 @@
                     <tr>
                         <th>Timestamp</th>
                         <th>Plant</th>
-                        <th>Actual (kW)</th>
-                        <th>Predicted (kW)</th>
-                        <th>Deviation (kW)</th>
-                        <th>Threshold (kW)</th>
+                        <th class="text-right">Actual (kW)</th>
+                        <th class="text-right">Predicted (kW)</th>
+                        <th class="text-right">Deviation (kW)</th>
+                        <th class="text-right">% Dev</th>
+                        <th class="text-right">Threshold (kW)</th>
                         <th>Status</th>
                     </tr>
                 </thead>
                 <tbody id="top-deviations-body">
-                    <tr><td colspan="7" class="loading">Loading…</td></tr>
-                </tbody>
-            </table>
-        </div>
-    </div>
-
-    <div class="section-gap panel">
-        <div class="panel-header">
-            <div>
-                <div class="panel-title">SVR Calibration Model — Evaluation Metrics</div>
-                <div class="panel-sub">Support Vector Regression · TransformedTargetRegressor</div>
-            </div>
-        </div>
-        <div class="table-container">
-            <table>
-                <thead>
-                    <tr>
-                        <th>Evaluation Set</th>
-                        <th>MAE (kW)</th>
-                        <th>RMSE (kW)</th>
-                        <th>R²</th>
-                    </tr>
-                </thead>
-                <tbody id="metrics-table-body">
-                    <tr><td colspan="4" class="loading">Loading model metrics…</td></tr>
+                    <tr><td colspan="8" class="loading">Loading…</td></tr>
                 </tbody>
             </table>
         </div>
@@ -195,6 +222,9 @@
 
 <script src="/static/services/api.js"></script>
 <script>
+let comparisonChartInstance = null;
+let statusPieChartInstance = null;
+
 function statusBadgeClass(status) {
     if (status === "UNDERPERFORMANCE") return "badge-red";
     if (status === "ABOVE EXPECTED")   return "badge-blue";
@@ -202,25 +232,41 @@ function statusBadgeClass(status) {
     return "badge-grey";
 }
 
-function fmtSigned(val) {
-    if (val === null || val === undefined) return "—";
+function fmtSigned(val, decimals = 0) {
+    if (val === null || val === undefined || !isFinite(val)) return "—";
     const sign = val > 0 ? "+" : "";
-    return `${sign}${val.toFixed(0)}`;
+    return `${sign}${val.toFixed(decimals)}`;
+}
+
+function animateValue(el, target, { decimals = 0, suffix = "", duration = 900 } = {}) {
+    if (typeof target !== "number" || !isFinite(target)) {
+        el.textContent = target;
+        el.classList.add("pop");
+        return;
+    }
+    const start = performance.now();
+    const fmt = v => decimals ? v.toFixed(decimals) : Math.round(v).toLocaleString();
+    function tick(now) {
+        const t = Math.min(1, (now - start) / duration);
+        const eased = 1 - Math.pow(1 - t, 3);
+        el.textContent = fmt(target * eased) + suffix;
+        if (t < 1) requestAnimationFrame(tick);
+        else { el.textContent = fmt(target) + suffix; el.classList.add("pop"); }
+    }
+    requestAnimationFrame(tick);
 }
 
 async function loadDashboard() {
+    const tbody = document.getElementById("top-deviations-body");
     try {
-        const res  = await fetch(`${API_BASE}/api/unseen-anomalies`);
-        if (!res.ok) throw new Error("Failed to load deviation data");
-        const data = await res.json();
+        const data = await apiGetUnseenAnomalies();
 
-        document.getElementById("kpi-total-records").textContent       = data.total_test_records.toLocaleString();
+        animateValue(document.getElementById("kpi-total-records"), data.total_test_records);
         document.getElementById("kpi-total-anomalies-sub").textContent = `${data.total_anomalies_detected} anomalies flagged`;
-        document.getElementById("kpi-normal-count").textContent        = data.normal_count.toLocaleString();
-        document.getElementById("kpi-under-count").textContent         = data.underperformance_count.toLocaleString();
-        document.getElementById("kpi-above-count").textContent         = data.above_expected_count.toLocaleString();
+        animateValue(document.getElementById("kpi-normal-count"), data.normal_count);
+        animateValue(document.getElementById("kpi-under-count"), data.underperformance_count);
+        animateValue(document.getElementById("kpi-above-count"), data.above_expected_count);
 
-        // Plant-wise summary
         const psBody = document.getElementById("plant-summary-body");
         const ps = Object.values(data.plant_summary || {});
         psBody.innerHTML = ps.map(p => `
@@ -234,72 +280,40 @@ async function loadDashboard() {
             </tr>
         `).join("");
 
-        // Top deviations table (include both underperformance and above expected)
-        const tbody = document.getElementById("top-deviations-body");
         const top10 = (data.anomalies || []).slice(0, 10);
-        tbody.innerHTML = top10.map(a => `
-            <tr>
-                <td class="text-mono">${a.timestamp}</td>
-                <td>${a.plant_id}</td>
-                <td class="text-mono">${a.actual_kw.toFixed(0)}</td>
-                <td class="text-mono">${a.predicted_kw.toFixed(0)}</td>
-                <td class="text-mono ${a.deviation < 0 ? 'text-red' : ''}" style="${a.deviation > 0 ? 'color:#1d4ed8;' : ''}">${fmtSigned(a.deviation)}</td>
-                <td class="text-mono text-muted">±${a.threshold_kw.toFixed(0)}</td>
-                <td><span class="badge ${statusBadgeClass(a.status)}">${a.status}</span></td>
-            </tr>
-        `).join("");
+        if (!top10.length) {
+            tbody.innerHTML = `<tr><td colspan="8" class="empty-state">No deviations exceeded plant thresholds in the unseen test period.</td></tr>`;
+        } else {
+            tbody.innerHTML = top10.map(a => `
+                <tr>
+                    <td class="text-mono">${escapeHtml(a.timestamp)}</td>
+                    <td>${a.plant_id}</td>
+                    <td class="text-mono text-right">${formatNum(a.actual_kw, 1)}</td>
+                    <td class="text-mono text-right">${formatNum(a.predicted_kw, 1)}</td>
+                    <td class="text-mono text-right ${a.deviation < 0 ? 'text-red' : ''}" style="${a.deviation > 0 ? 'color:#1d4ed8;' : ''}">${fmtSigned(a.deviation, 1)}</td>
+                    <td class="text-mono text-right">${isFiniteNum(a.pct_deviation) ? `${a.pct_deviation > 0 ? '+' : ''}${a.pct_deviation.toFixed(1)}%` : '—'}</td>
+                    <td class="text-mono text-right text-muted">±${formatNum(a.threshold_kw, 0)}</td>
+                    <td><span class="badge ${statusBadgeClass(a.status)}">${escapeHtml(a.status)}</span></td>
+                </tr>
+            `).join("");
+        }
 
-        renderCharts(data);
+        renderStatusPieChart(data);
     } catch (e) {
-        document.getElementById("top-deviations-body").innerHTML =
-            `<tr><td colspan="7" class="loading" style="color:var(--error)">Error: ${e.message}</td></tr>`;
+        tbody.innerHTML = `
+            <tr><td colspan="8">
+                <div class="error-state">
+                    <span>Unable to load deviation summary: ${escapeHtml(e.message)}</span>
+                    <button class="btn btn-secondary btn-sm" onclick="loadDashboard()">Retry</button>
+                </div>
+            </td></tr>`;
     }
 }
 
-function renderCharts(data) {
-    const all = data.anomalies || [];
-    const labels    = all.map(a => a.timestamp.slice(5, 16));
-    const actual    = all.map(a => a.actual_kw);
-    const predicted = all.map(a => a.predicted_kw);
-
-    new Chart(document.getElementById("comparisonChart").getContext("2d"), {
-        type: "bar",
-        data: {
-            labels,
-            datasets: [
-                {
-                    label: "Actual AC Power (kW)",
-                    data: actual,
-                    backgroundColor: all.map(a =>
-                        a.status === "ABOVE EXPECTED" ? "rgba(29,78,216,0.65)" : "rgba(45,106,79,0.65)"
-                    ),
-                    borderWidth: 1,
-                },
-                {
-                    label: "Predicted AC Power (kW)",
-                    data: predicted,
-                    borderColor: "rgba(217,119,6,1)",
-                    backgroundColor: "rgba(217,119,6,0.2)",
-                    borderWidth: 2,
-                    type: "line",
-                    tension: 0.3,
-                    pointRadius: 3,
-                    fill: false,
-                },
-            ],
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: { legend: { labels: { color: "#6c757d", font: { size: 11 } } } },
-            scales: {
-                x: { ticks: { color: "#6c757d", maxRotation: 40, font: { size: 10 } }, grid: { display: false } },
-                y: { ticks: { color: "#6c757d" }, grid: { color: "#dee2e6" }, title: { display: true, text: "AC Power (kW)", color: "#6c757d" } },
-            },
-        },
-    });
-
-    new Chart(document.getElementById("statusPieChart").getContext("2d"), {
+function renderStatusPieChart(data) {
+    const ctx = document.getElementById("statusPieChart").getContext("2d");
+    if (statusPieChartInstance) statusPieChartInstance.destroy();
+    statusPieChartInstance = new Chart(ctx, {
         type: "doughnut",
         data: {
             labels: ["NORMAL", "UNDERPERFORMANCE", "ABOVE EXPECTED"],
@@ -320,35 +334,156 @@ function renderCharts(data) {
 }
 
 async function loadMetrics() {
+    const tbody = document.getElementById("metrics-table-body");
     try {
-        const res  = await fetch(`${API_BASE}/api/metrics`);
-        if (!res.ok) throw new Error("Failed to load metrics");
-        const data = await res.json();
+        const data = await apiGetMetrics();
         const m    = data.metrics || {};
-        const tbody = document.getElementById("metrics-table-body");
+        const unseen = m.unseen_chronological_test || {};
+        const p1 = unseen.per_plant?.["4135001"];
+        const p2 = unseen.per_plant?.["4136001"];
+
         const rows = [
-            ["Validation (held-out days)",  m.validation?.mae, m.validation?.rmse, m.validation?.r2],
-            ["Unseen chronological test",    m.unseen_chronological_test?.mae, m.unseen_chronological_test?.rmse, m.unseen_chronological_test?.r2],
-            ["Day-split unseen test",        m.day_split_unseen_test?.mae, m.day_split_unseen_test?.rmse, m.day_split_unseen_test?.r2],
+            ["Unseen chronological test (combined)", unseen.mae, unseen.rmse, unseen.r2],
+            ["Unseen test — Plant 1 (4135001)", p1?.mae, p1?.rmse, p1?.r2],
+            ["Unseen test — Plant 2 (4136001)", p2?.mae, p2?.rmse, p2?.r2],
+            ["Validation (held-out days)", m.validation?.mae, m.validation?.rmse, m.validation?.r2],
         ];
-        const fmt = v => v !== undefined ? v.toFixed(3) : "—";
+        const fmt = (v, d = 3) => isFiniteNum(v) ? v.toFixed(d) : "—";
         tbody.innerHTML = rows.map(r => `
             <tr>
-                <td>${r[0]}</td>
-                <td class="text-mono">${fmt(r[1])}</td>
-                <td class="text-mono">${fmt(r[2])}</td>
-                <td class="text-mono text-green">${fmt(r[3])}</td>
+                <td>${escapeHtml(r[0])}</td>
+                <td class="text-mono text-right">${fmt(r[1], 2)}</td>
+                <td class="text-mono text-right">${fmt(r[2], 2)}</td>
+                <td class="text-mono text-right text-green">${fmt(r[3], 3)}</td>
             </tr>
         `).join("");
     } catch (e) {
-        document.getElementById("metrics-table-body").innerHTML =
-            `<tr><td colspan="4" class="text-muted text-sm">Could not load metrics: ${e.message}</td></tr>`;
+        tbody.innerHTML = `
+            <tr><td colspan="4">
+                <div class="error-state">
+                    <span>Could not load metrics: ${escapeHtml(e.message)}</span>
+                    <button class="btn btn-secondary btn-sm" onclick="loadMetrics()">Retry</button>
+                </div>
+            </td></tr>`;
     }
 }
 
+async function loadComparisonChart() {
+    const plantId = parseInt(document.getElementById("chart-plant-select").value, 10);
+    const errBox  = document.getElementById("chart-error-box");
+    const summaryEl = document.getElementById("chart-summary");
+    errBox.style.display = "none";
+
+    try {
+        const data = await apiGetTestSeries(plantId);
+        const series = data.series || [];
+
+        document.getElementById("chart-heading").textContent =
+            `Actual vs Predicted AC Power — Complete Unseen Test Period (Plant ${plantId})`;
+        summaryEl.textContent =
+            `${data.returned_points} chronological readings (${data.normal_points} normal · ${data.anomaly_points} flagged anomalies) · ${data.evaluation_period}`;
+
+        const labels    = series.map(p => p.timestamp.slice(5, 16));
+        const actual    = series.map(p => p.actual_kw);
+        const predicted = series.map(p => p.predicted_kw);
+        const anomPts   = series.map(p => (p.is_anomaly ? p.actual_kw : null));
+
+        const ctx = document.getElementById("comparisonChart").getContext("2d");
+        if (comparisonChartInstance) comparisonChartInstance.destroy();
+
+        const actualGradient = ctx.createLinearGradient(0, 0, 0, 300);
+        actualGradient.addColorStop(0, "rgba(45,106,79,0.28)");
+        actualGradient.addColorStop(1, "rgba(45,106,79,0.02)");
+
+        comparisonChartInstance = new Chart(ctx, {
+            type: "line",
+            data: {
+                labels,
+                datasets: [
+                    {
+                        label: "Actual AC Power (kW)",
+                        data: actual,
+                        borderColor: "#2d6a4f",
+                        backgroundColor: actualGradient,
+                        borderWidth: 1.75,
+                        pointRadius: 0,
+                        tension: 0.15,
+                        fill: true,
+                    },
+                    {
+                        label: "SVR Predicted AC Power (kW)",
+                        data: predicted,
+                        borderColor: "#d97706",
+                        borderWidth: 1.75,
+                        borderDash: [4, 3],
+                        pointRadius: 0,
+                        tension: 0.15,
+                        fill: false,
+                    },
+                    {
+                        label: "Flagged Deviation (>95th pct)",
+                        data: anomPts,
+                        borderColor: "#f97316",
+                        backgroundColor: "#f97316",
+                        hoverBackgroundColor: "#ea580c",
+                        borderWidth: 1,
+                        showLine: false,
+                        pointRadius: 4.5,
+                        pointHoverRadius: 6,
+                    },
+                ],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                interaction: { mode: "index", intersect: false },
+                plugins: {
+                    legend: { labels: { color: "#495057", font: { size: 12 } } },
+                    tooltip: {
+                        callbacks: {
+                            afterBody: (items) => {
+                                const idx = items[0]?.dataIndex;
+                                if (idx === undefined || !series[idx]) return "";
+                                const pt = series[idx];
+                                const status = pt.is_anomaly ? `FLAGGED (${pt.deviation_type})` : "Nominal";
+                                return `Abs Error: ${pt.abs_error_kw.toFixed(1)} kW (${pt.pct_deviation >= 0 ? "+" : ""}${pt.pct_deviation.toFixed(1)}%)\nStatus: ${status}`;
+                            },
+                        },
+                    },
+                },
+                scales: {
+                    x: {
+                        ticks: { color: "#6c757d", maxTicksLimit: 12, maxRotation: 30, font: { size: 11 } },
+                        grid: { display: false },
+                    },
+                    y: {
+                        beginAtZero: true,
+                        ticks: { color: "#6c757d" },
+                        grid: { color: "#e9ecef" },
+                        title: { display: true, text: "AC Power (kW)", color: "#6c757d" },
+                    },
+                },
+            },
+        });
+    } catch (e) {
+        summaryEl.textContent = "Chart data unavailable.";
+        errBox.style.display = "flex";
+        errBox.innerHTML = `
+            <span>Unable to load unseen test series: ${escapeHtml(e.message)}</span>
+            <button class="btn btn-secondary btn-sm" onclick="loadComparisonChart()">Retry</button>
+        `;
+    }
+}
+
+window.onBackendReconnected = () => {
+    loadDashboard();
+    loadMetrics();
+    loadComparisonChart();
+};
 document.addEventListener("DOMContentLoaded", () => {
     loadDashboard();
     loadMetrics();
+    loadComparisonChart();
 });
 </script>
 </body>

@@ -42,13 +42,13 @@
 
     <div class="page-heading">
         <h1>Deviation Analysis — Unseen Test Period</h1>
-        <p>669 chronologically held-out records (2020-06-11 10:15 → 2020-06-17 18:30). Timestamps where absolute residual error exceeds the plant's 95th-percentile threshold are listed below. Deviations are presented as performance events requiring investigation — not automatically classified as equipment faults.</p>
+        <p>669 chronologically held-out intervals (2020-06-11 10:15 → 2020-06-17 18:30). Flagged events indicate residuals exceeding the plant's 95th-percentile threshold and are treated as <strong>provisional anomalies</strong> requiring operator review before confirming any equipment fault.</p>
     </div>
 
     <!-- Summary KPIs -->
     <div class="kpi-grid kpi-grid-4">
         <div class="kpi-card">
-            <div class="kpi-label">Test Records</div>
+            <div class="kpi-label">Unseen Test Records</div>
             <div class="kpi-value" id="kpi-total">—</div>
             <div class="kpi-sub" id="kpi-pct">— anomalies flagged</div>
         </div>
@@ -74,7 +74,7 @@
         <div class="panel-header">
             <div>
                 <div class="panel-title">Performance Records &amp; Deviations</div>
-                <div class="panel-sub" id="table-count-sub">Filter by status, plant, or timestamp</div>
+                <div class="panel-sub" id="table-count-sub">Filter by status, plant, or timestamp · select an event to review evidence</div>
             </div>
             <div class="d-flex gap-1 align-center flex-wrap">
                 <input type="text" id="input-search-ts" class="form-control" style="width:170px;font-size:.8125rem;"
@@ -88,8 +88,8 @@
                 </select>
                 <select id="select-plant-filter" class="form-control" style="width:auto;font-size:.8125rem;" onchange="renderAnomaliesTable()">
                     <option value="ALL">All plants</option>
-                    <option value="4135001">Plant 1 — 4135001</option>
-                    <option value="4136001">Plant 2 — 4136001</option>
+                    <option value="4136001">Plant 2 — 4136001 (22 inverters)</option>
+                    <option value="4135001">Plant 1 — 4135001 (aggregate)</option>
                 </select>
             </div>
         </div>
@@ -100,83 +100,93 @@
                         <th>#</th>
                         <th>Timestamp</th>
                         <th>Plant</th>
-                        <th>Irradiance (kW/m²)</th>
-                        <th>Actual (kW)</th>
-                        <th>Predicted (kW)</th>
-                        <th>Deviation (kW)</th>
-                        <th>Threshold (kW)</th>
+                        <th class="text-right">Irrad (kW/m²)</th>
+                        <th class="text-right">Actual (kW)</th>
+                        <th class="text-right">Predicted (kW)</th>
+                        <th class="text-right">Deviation (kW)</th>
+                        <th class="text-right">% Dev</th>
+                        <th class="text-right">Threshold (kW)</th>
                         <th>Status</th>
                         <th>Zero Inverters</th>
                         <th>Action</th>
                     </tr>
                 </thead>
                 <tbody id="anomalies-table-body">
-                    <tr><td colspan="11" class="loading">Loading deviation data…</td></tr>
+                    <tr><td colspan="12" class="loading">Loading deviation data…</td></tr>
                 </tbody>
             </table>
         </div>
     </div>
 
-    <!-- Inverter drilldown panel -->
+    <!-- Evidence & Inverter Drilldown panel -->
     <div class="panel section-gap" id="drilldown-panel">
         <div class="panel-header">
             <div>
-                <div class="panel-title" id="drilldown-title">Inverter Telemetry Drilldown</div>
-                <div class="panel-sub" id="drilldown-subtitle">Select a deviation row above and click "Inspect inverters" to load Plant 2 inverter readings.</div>
+                <div class="panel-title" id="drilldown-title">Supporting Evidence &amp; Inverter Drilldown</div>
+                <div class="panel-sub" id="drilldown-subtitle">Select a flagged deviation above to inspect supporting metrics and inverter telemetry.</div>
             </div>
-            <div class="d-flex gap-1">
+            <div class="d-flex gap-1 align-center flex-wrap">
                 <span id="drilldown-badge" class="badge badge-grey">No selection</span>
-                <button id="btn-save-drilldown" class="btn btn-warn btn-sm" onclick="saveDrilldownToMySQL()" disabled>Save to log</button>
+                <button id="btn-save-drilldown" class="btn btn-warn btn-sm" onclick="saveSelectedInvestigation()" disabled>Create Investigation</button>
             </div>
         </div>
 
+        <!-- Flag reason & provisional explanation -->
+        <div id="drilldown-explanation" class="diagnosis-box mb-2" style="display:none;"></div>
+
         <!-- Fleet stats -->
-        <div class="kpi-grid kpi-grid-4 mb-2">
+        <div class="kpi-grid kpi-grid-4 mb-2" id="drilldown-stats-grid">
             <div class="kpi-card">
-                <div class="kpi-label">Total Inverters</div>
-                <div class="kpi-value" id="stat-total-inv">—</div>
+                <div class="kpi-label">Actual vs Predicted</div>
+                <div class="kpi-value" id="stat-actual-pred" style="font-size:1.15rem;">—</div>
+                <div class="kpi-sub" id="stat-pct-dev">—</div>
             </div>
             <div class="kpi-card">
                 <div class="kpi-label">Zero-Output Inverters</div>
                 <div class="kpi-value error" id="stat-zero-inv">—</div>
+                <div class="kpi-sub" id="stat-total-inv-sub">Plant 2 inverter array</div>
             </div>
             <div class="kpi-card">
-                <div class="kpi-label">Fleet AC Power</div>
+                <div class="kpi-label">Inverter Fleet AC Sum</div>
                 <div class="kpi-value" id="stat-fleet-ac">—</div>
+                <div class="kpi-sub">from inverter telemetry</div>
             </div>
             <div class="kpi-card">
-                <div class="kpi-label">Fleet DC Power</div>
+                <div class="kpi-label">Inverter Fleet DC Sum</div>
                 <div class="kpi-value" id="stat-fleet-dc">—</div>
+                <div class="kpi-sub">from inverter telemetry</div>
             </div>
         </div>
 
         <!-- 22-inverter grid -->
-        <div class="mb-2">
-            <div class="d-flex justify-between align-center mb-1">
+        <div class="mb-2" id="inverter-section">
+            <div class="d-flex justify-between align-center flex-wrap gap-1 mb-1">
                 <div class="text-xs text-muted" style="text-transform:uppercase;letter-spacing:.05em;font-weight:700;">Plant 2 Inverter Array (22 units)</div>
                 <div class="d-flex gap-1 text-xs text-muted">
-                    <span>■ <span style="color:var(--accent)">Online</span></span>
-                    <span>■ <span style="color:var(--error)">Zero output</span></span>
+                    <span>■ <span style="color:var(--accent)">Active (&gt;0 kW)</span></span>
+                    <span>■ <span style="color:var(--error)">Zero AC output</span></span>
                 </div>
             </div>
             <div class="inverter-grid" id="inverter-grid">
-                <div style="grid-column:1/-1" class="loading">Select a row above to inspect inverter readings.</div>
+                <div style="grid-column:1/-1" class="empty-state">Select a flagged deviation above to inspect telemetry.</div>
             </div>
         </div>
 
         <!-- Timeline -->
-        <div class="two-col-7-5">
+        <div class="two-col-7-5" id="timeline-section">
             <div class="chart-container">
-                <div class="chart-title">Fleet AC &amp; DC Power — ±30 min window</div>
-                <canvas id="timelineChart"></canvas>
+                <div class="chart-title">Inverter Fleet AC &amp; DC Power — ±30 min window</div>
+                <div class="chart-canvas-wrap" style="height:240px;">
+                    <canvas id="timelineChart"></canvas>
+                </div>
             </div>
             <div class="table-container">
                 <table>
                     <thead>
-                        <tr><th>Time</th><th>AC (kW)</th><th>Zero Inv</th></tr>
+                        <tr><th>Time</th><th class="text-right">AC (kW)</th><th class="text-right">Zero Inv</th></tr>
                     </thead>
                     <tbody id="timeline-table-body">
-                        <tr><td colspan="3" class="loading">—</td></tr>
+                        <tr><td colspan="3" class="empty-state">—</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -194,6 +204,7 @@
 <script>
 let allRecords = [];
 let allAnomalies = [];
+let selectedAnomaly = null;
 let currentEvidence = null;
 let timelineChartInstance = null;
 
@@ -205,26 +216,35 @@ function statusBadgeClass(status) {
 }
 
 async function loadAnomalies() {
+    const tbody = document.getElementById("anomalies-table-body");
     try {
         const res  = await fetch(`${API_BASE}/api/unseen-anomalies?include_all=true`);
-        if (!res.ok) throw new Error("Failed to load");
+        if (!res.ok) throw new Error(`HTTP ${res.status}: Failed to load deviations`);
         const data = await res.json();
         allAnomalies = data.anomalies || [];
         allRecords   = data.records || allAnomalies;
 
         document.getElementById("kpi-total").textContent  = data.total_test_records.toLocaleString();
         document.getElementById("kpi-pct").textContent    =
-            `${data.total_anomalies_detected} anomalies (${((data.total_anomalies_detected / data.total_test_records)*100).toFixed(2)}%)`;
+            `${data.total_anomalies_detected} anomalies (${((data.total_anomalies_detected / data.total_test_records) * 100).toFixed(2)}%)`;
         document.getElementById("kpi-normal").textContent = data.normal_count.toLocaleString();
         document.getElementById("kpi-under").textContent  = data.underperformance_count.toLocaleString();
         document.getElementById("kpi-above").textContent  = data.above_expected_count.toLocaleString();
 
         renderAnomaliesTable();
 
-        if (allAnomalies.length > 0) inspectInverters(allAnomalies[0].timestamp);
+        if (allAnomalies.length > 0) {
+            const firstP2 = allAnomalies.find(a => a.plant_id === 4136001) || allAnomalies[0];
+            inspectDeviation(firstP2.timestamp, firstP2.plant_id, false);
+        }
     } catch (e) {
-        document.getElementById("anomalies-table-body").innerHTML =
-            `<tr><td colspan="11" style="color:var(--error);padding:1.5rem;text-align:center;">Error: ${e.message}</td></tr>`;
+        tbody.innerHTML = `
+            <tr><td colspan="12">
+                <div class="error-state">
+                    <span>Error loading deviations: ${escapeHtml(e.message)}</span>
+                    <button class="btn btn-secondary btn-sm" onclick="loadAnomalies()">Retry</button>
+                </div>
+            </td></tr>`;
     }
 }
 
@@ -248,104 +268,162 @@ function renderAnomaliesTable() {
     const tbody = document.getElementById("anomalies-table-body");
 
     if (!source.length) {
-        tbody.innerHTML = `<tr><td colspan="11" class="loading">No records match the selected filters.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="12" class="empty-state">No records match the selected filters.</td></tr>`;
         return;
     }
 
     const displayRows = source.slice(0, 150);
     tbody.innerHTML = displayRows.map((a, i) => {
-        const isSelected = currentEvidence && currentEvidence.timestamp === a.timestamp;
+        const isSelected = selectedAnomaly && selectedAnomaly.timestamp === a.timestamp && selectedAnomaly.plant_id === a.plant_id;
         const st = a.status || a.deviation_type;
         const dev = a.deviation !== undefined && a.deviation !== null ? a.deviation : (a.actual_kw - a.predicted_kw);
         const sign = dev > 0 ? "+" : "";
-        const zeroBadge = a.zero_inverters !== null && a.zero_inverters !== undefined
-            ? `<span class="badge ${a.zero_inverters > 0 ? 'badge-red' : 'badge-green'}">${a.zero_inverters} / ${a.total_inverters || 22}</span>`
-            : `<span class="text-muted">N/A</span>`;
+        const zeroBadge = a.has_inverter_telemetry && a.zero_inverters !== null
+            ? `<span class="badge ${a.zero_inverters > 0 ? 'badge-red' : 'badge-green'}">${a.zero_inverters} / ${a.total_inverters}</span>`
+            : `<span class="text-muted text-xs">Plant-level only</span>`;
+
+        const pctStr = isFiniteNum(a.pct_deviation)
+            ? `${a.pct_deviation > 0 ? "+" : ""}${a.pct_deviation.toFixed(1)}%`
+            : "—";
         return `
-            <tr class="${isSelected ? 'row-selected' : ''}">
-                <td class="text-muted">${i+1}</td>
-                <td class="text-mono">${a.timestamp}</td>
+            <tr class="${isSelected ? 'row-selected' : ''}" title="${escapeHtml(a.flag_reason)}">
+                <td class="text-muted">${i + 1}</td>
+                <td class="text-mono">${escapeHtml(a.timestamp)}</td>
                 <td>${a.plant_id}</td>
-                <td class="text-mono">${a.irradiation.toFixed(4)}</td>
-                <td class="text-mono">${a.actual_kw.toFixed(0)}</td>
-                <td class="text-mono">${a.predicted_kw.toFixed(0)}</td>
-                <td class="text-mono ${st === 'UNDERPERFORMANCE' ? 'text-red' : st === 'NORMAL' ? 'text-green' : ''}" style="${st === 'ABOVE EXPECTED' ? 'color:#1d4ed8;' : ''}">${sign}${dev.toFixed(0)}</td>
-                <td class="text-mono text-muted">±${a.threshold_kw.toFixed(0)}</td>
-                <td><span class="badge ${statusBadgeClass(st)}">${st}</span></td>
+                <td class="text-mono text-right">${formatNum(a.irradiation, 4)}</td>
+                <td class="text-mono text-right">${formatNum(a.actual_kw, 1)}</td>
+                <td class="text-mono text-right">${formatNum(a.predicted_kw, 1)}</td>
+                <td class="text-mono text-right ${st === 'UNDERPERFORMANCE' ? 'text-red' : st === 'NORMAL' ? 'text-green' : ''}" style="${st === 'ABOVE EXPECTED' ? 'color:#1d4ed8;' : ''}">${sign}${dev.toFixed(1)}</td>
+                <td class="text-mono text-right">${pctStr}</td>
+                <td class="text-mono text-right text-muted">±${formatNum(a.threshold_kw, 1)}</td>
+                <td><span class="badge ${statusBadgeClass(st)}">${escapeHtml(st)}</span></td>
                 <td>${zeroBadge}</td>
-                <td><button class="btn btn-secondary btn-sm" onclick="inspectInverters('${a.timestamp}')">Inspect inverters</button></td>
+                <td>
+                    <button class="btn btn-secondary btn-sm" onclick="inspectDeviation('${escapeHtml(a.timestamp)}', ${a.plant_id}, true)">
+                        ${a.has_inverter_telemetry ? "Inspect inverters" : "Inspect event"}
+                    </button>
+                </td>
             </tr>
         `;
     }).join("");
 }
 
-async function inspectInverters(timestamp) {
+async function inspectDeviation(timestamp, plantId, scroll = true) {
+    const anom = allAnomalies.find(a => a.timestamp === timestamp && a.plant_id === plantId) || null;
+    selectedAnomaly = anom;
+    currentEvidence = null;
+
+    const saveBtn = document.getElementById("btn-save-drilldown");
+    saveBtn.disabled = true;
+    saveBtn.textContent = "Create Investigation";
+
     try {
-        const res  = await fetch(`${API_BASE}/api/inverter-evidence?timestamp=${encodeURIComponent(timestamp)}`);
-        if (!res.ok) throw new Error("Could not load inverter telemetry");
-        const data = await res.json();
+        const data = await apiGetInverterEvidence(timestamp, plantId);
         currentEvidence = data;
 
+        const obs = data.model_observation || anom;
         document.getElementById("drilldown-title").textContent =
-            `Inverter Telemetry @ ${data.timestamp}`;
-        document.getElementById("drilldown-subtitle").textContent =
-            `Plant ${data.plant_id} — ${data.fleet_status}`;
+            `Supporting Evidence — Plant ${plantId} @ ${data.timestamp}`;
 
-        const badge = document.getElementById("drilldown-badge");
-        badge.textContent = data.zero_ac_inverters > 0 ? `${data.zero_ac_inverters} offline` : "All online";
-        badge.className   = `badge ${data.zero_ac_inverters > 0 ? 'badge-red' : 'badge-green'}`;
-
-        document.getElementById("btn-save-drilldown").disabled = false;
-        document.getElementById("stat-total-inv").textContent  = data.total_inverters;
-        document.getElementById("stat-zero-inv").textContent   = `${data.zero_ac_inverters} / ${data.total_inverters}`;
-        document.getElementById("stat-fleet-ac").textContent   = `${data.total_fleet_ac_kw.toFixed(0)} kW`;
-        document.getElementById("stat-fleet-dc").textContent   = `${data.total_fleet_dc_kw.toFixed(0)} kW`;
-
-        // Inverter tiles
-        const grid = document.getElementById("inverter-grid");
-        if (data.inverters && data.inverters.length > 0) {
-            grid.innerHTML = data.inverters.map((inv, i) => `
-                <div class="inverter-tile ${inv.is_zero ? 'offline' : 'online'}">
-                    <div class="inv-id" title="${inv.inverter_id}">#${i+1} ${inv.inverter_id.slice(0, 8)}</div>
-                    <div class="text-mono" style="font-size:.6875rem;">AC: <strong>${inv.ac_power_kw.toFixed(1)}</strong> kW</div>
-                    <div class="text-mono" style="font-size:.6875rem;color:var(--text-muted);">DC: ${inv.dc_power_kw.toFixed(1)} kW</div>
-                    <div class="inv-status ${inv.is_zero ? 'offline' : 'online'}">${inv.is_zero ? 'Zero output' : 'Active'}</div>
+        const explEl = document.getElementById("drilldown-explanation");
+        if (obs) {
+            const pctStr = isFiniteNum(obs.pct_deviation)
+                ? `${obs.pct_deviation > 0 ? "+" : ""}${obs.pct_deviation.toFixed(1)}%`
+                : "—";
+            explEl.style.display = "block";
+            explEl.className = "diagnosis-box anomaly mb-2";
+            explEl.innerHTML = `
+                <div><strong>Why flagged:</strong> ${escapeHtml(obs.flag_reason || anom?.flag_reason || "Residual exceeded plant 95th-percentile threshold.")}</div>
+                <div class="mt-1 text-xs text-muted">
+                    <strong>Weather context:</strong> Irradiance ${formatNum(obs.irradiation, 4)} kW/m² · Module Temp ${formatNum(obs.module_temperature, 2)}°C · Ambient Temp ${formatNum(obs.ambient_temperature, 2)}°C ·
+                    <strong>Provisional Status:</strong> Pending Operator Review (not a confirmed equipment fault).
                 </div>
-            `).join("");
+            `;
+            document.getElementById("stat-actual-pred").textContent = `${formatNum(obs.actual_kw, 0)} / ${formatNum(obs.predicted_kw, 0)} kW`;
+            document.getElementById("stat-pct-dev").textContent = `Abs Error: ${formatNum(obs.abs_error_kw, 1)} kW (${pctStr}) · Cap: ${formatNum(obs.threshold_kw, 1)} kW`;
         } else {
-            grid.innerHTML = `<div style="grid-column:1/-1" class="loading">No inverter records for this timestamp.</div>`;
+            explEl.style.display = "none";
+            document.getElementById("stat-actual-pred").textContent = "—";
+            document.getElementById("stat-pct-dev").textContent = "—";
         }
 
-        // Timeline table
-        const timelineTbody = document.getElementById("timeline-table-body");
-        if (data.window_timeline && data.window_timeline.length > 0) {
-            timelineTbody.innerHTML = data.window_timeline.map(t => {
-                const isTarget = t.timestamp === data.timestamp;
-                return `
-                    <tr ${isTarget ? 'style="background:#f0fdf4;font-weight:600;"' : ''}>
-                        <td class="text-mono">${t.timestamp.slice(11)} ${isTarget ? '◀' : ''}</td>
-                        <td class="text-mono">${t.total_ac_kw.toFixed(0)}</td>
-                        <td>${t.zero_inverters > 0 ? `<span class="text-red">${t.zero_inverters}</span>` : '0'}</td>
-                    </tr>
-                `;
-            }).join("");
-            renderTimelineChart(data.window_timeline, data.timestamp);
+        const badge = document.getElementById("drilldown-badge");
+        const invSection = document.getElementById("inverter-section");
+        const tlSection  = document.getElementById("timeline-section");
+
+        if (!data.has_inverter_telemetry) {
+            document.getElementById("drilldown-subtitle").textContent = data.message;
+            badge.textContent = "Plant-level only";
+            badge.className   = "badge badge-amber";
+            document.getElementById("stat-zero-inv").textContent = "N/A";
+            document.getElementById("stat-total-inv-sub").textContent = "No per-inverter CSV for Plant 1";
+            document.getElementById("stat-fleet-ac").textContent = obs ? `${formatNum(obs.actual_kw, 0)} kW` : "—";
+            document.getElementById("stat-fleet-dc").textContent = "N/A";
+            invSection.style.display = "none";
+            tlSection.style.display  = "none";
+        } else {
+            invSection.style.display = "block";
+            tlSection.style.display  = "grid";
+            document.getElementById("drilldown-subtitle").textContent = data.fleet_status;
+            badge.textContent = data.zero_ac_inverters > 0
+                ? `${data.zero_ac_inverters} / ${data.total_inverters} zero AC`
+                : `All ${data.total_inverters} active`;
+            badge.className = `badge ${data.zero_ac_inverters > 0 ? "badge-red" : "badge-amber"}`;
+
+            document.getElementById("stat-zero-inv").textContent = `${data.zero_ac_inverters} / ${data.total_inverters}`;
+            document.getElementById("stat-total-inv-sub").textContent = "Provisional inverter count";
+            document.getElementById("stat-fleet-ac").textContent = `${formatNum(data.total_fleet_ac_kw, 1)} kW`;
+            document.getElementById("stat-fleet-dc").textContent = `${formatNum(data.total_fleet_dc_kw, 1)} kW`;
+
+            const grid = document.getElementById("inverter-grid");
+            if (data.inverters && data.inverters.length > 0) {
+                grid.innerHTML = data.inverters.map((inv, i) => `
+                    <div class="inverter-tile ${inv.is_zero ? 'offline' : 'online'}">
+                        <div class="inv-id" title="${escapeHtml(inv.inverter_id)}">#${i + 1} ${escapeHtml(inv.inverter_id.slice(0, 8))}</div>
+                        <div class="text-mono" style="font-size:.6875rem;">AC: <strong>${inv.ac_power_kw.toFixed(1)}</strong> kW</div>
+                        <div class="text-mono" style="font-size:.6875rem;color:var(--text-muted);">DC: ${inv.dc_power_kw.toFixed(1)} kW</div>
+                        <div class="inv-status ${inv.is_zero ? 'offline' : 'online'}">${inv.is_zero ? 'Zero output' : 'Active'}</div>
+                    </div>
+                `).join("");
+            } else {
+                grid.innerHTML = `<div style="grid-column:1/-1" class="empty-state">No inverter records found for this timestamp.</div>`;
+            }
+
+            const timelineTbody = document.getElementById("timeline-table-body");
+            if (data.window_timeline && data.window_timeline.length > 0) {
+                timelineTbody.innerHTML = data.window_timeline.map(t => {
+                    const isTarget = t.timestamp === data.timestamp;
+                    return `
+                        <tr ${isTarget ? 'style="background:#f0fdf4;font-weight:600;"' : ''}>
+                            <td class="text-mono">${escapeHtml(t.timestamp.slice(11))} ${isTarget ? '◀' : ''}</td>
+                            <td class="text-mono text-right">${t.total_ac_kw.toFixed(0)}</td>
+                            <td class="text-right">${t.zero_inverters > 0 ? `<span class="text-red">${t.zero_inverters}</span>` : '0'}</td>
+                        </tr>
+                    `;
+                }).join("");
+                renderTimelineChart(data.window_timeline, data.timestamp);
+            }
+        }
+
+        // Enable investigation creation ONLY when real model observation values exist
+        if (obs && isFiniteNum(obs.actual_kw) && isFiniteNum(obs.predicted_kw) && isFiniteNum(obs.abs_error_kw) && isFiniteNum(obs.threshold_kw)) {
+            saveBtn.disabled = false;
         }
 
         renderAnomaliesTable();
-
-        // Scroll to drilldown
-        document.getElementById("drilldown-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+        if (scroll) {
+            document.getElementById("drilldown-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+        }
     } catch (e) {
-        showToast(`Inverter data error: ${e.message}`, "error");
+        showToast(`Telemetry inspection failed: ${e.message}`, "error");
     }
 }
 
 function renderTimelineChart(timeline, targetTs) {
-    const ctx    = document.getElementById("timelineChart").getContext("2d");
-    const labels = timeline.map(t => t.timestamp.slice(11, 16));
-    const ac     = timeline.map(t => t.total_ac_kw);
-    const dc     = timeline.map(t => t.total_dc_kw);
+    const ctx       = document.getElementById("timelineChart").getContext("2d");
+    const labels    = timeline.map(t => t.timestamp.slice(11, 16));
+    const ac        = timeline.map(t => t.total_ac_kw);
+    const dc        = timeline.map(t => t.total_dc_kw);
     const targetIdx = timeline.findIndex(t => t.timestamp === targetTs);
 
     if (timelineChartInstance) timelineChartInstance.destroy();
@@ -354,58 +432,97 @@ function renderTimelineChart(timeline, targetTs) {
         data: {
             labels,
             datasets: [
-                { label: "Fleet AC (kW)", data: ac, borderColor: "#2d6a4f", backgroundColor: "rgba(45,106,79,0.08)", borderWidth: 2, tension: 0.3, fill: true, pointRadius: labels.map((_, i) => i === targetIdx ? 6 : 3), pointBackgroundColor: labels.map((_, i) => i === targetIdx ? "#dc2626" : "#2d6a4f") },
-                { label: "Fleet DC (kW)", data: dc, borderColor: "#d97706", borderWidth: 1.5, borderDash: [5,3], tension: 0.3, fill: false, pointRadius: 2 },
+                {
+                    label: "Fleet AC (kW)",
+                    data: ac,
+                    borderColor: "#2d6a4f",
+                    backgroundColor: "rgba(45,106,79,0.08)",
+                    borderWidth: 2,
+                    tension: 0.25,
+                    fill: true,
+                    pointRadius: labels.map((_, i) => i === targetIdx ? 6 : 3),
+                    pointBackgroundColor: labels.map((_, i) => i === targetIdx ? "#dc2626" : "#2d6a4f"),
+                },
+                {
+                    label: "Fleet DC (kW)",
+                    data: dc,
+                    borderColor: "#d97706",
+                    borderWidth: 1.5,
+                    borderDash: [5, 3],
+                    tension: 0.25,
+                    fill: false,
+                    pointRadius: 2,
+                },
             ],
         },
         options: {
             responsive: true,
             maintainAspectRatio: false,
-            plugins: { legend: { labels: { color: "#6c757d", font: { size: 11 } } } },
+            plugins: { legend: { labels: { color: "#495057", font: { size: 11 } } } },
             scales: {
                 x: { ticks: { color: "#6c757d", font: { size: 11 } }, grid: { display: false } },
-                y: { ticks: { color: "#6c757d" }, grid: { color: "#dee2e6" }, title: { display: true, text: "Power (kW)", color: "#6c757d" } },
+                y: { beginAtZero: true, ticks: { color: "#6c757d" }, grid: { color: "#e9ecef" }, title: { display: true, text: "Power (kW)", color: "#6c757d" } },
             },
         },
     });
 }
 
-async function saveDrilldownToMySQL() {
+async function saveSelectedInvestigation() {
     if (!currentEvidence) return;
-    const c    = currentEvidence;
-    const anom = allRecords.find(a => a.timestamp === c.timestamp) || allAnomalies.find(a => a.timestamp === c.timestamp) || {};
-    const status = anom.status || anom.deviation_type;
-    if (!status) {
-        showToast("Cannot save: deviation classification unavailable for this timestamp.", "error");
+    const c   = currentEvidence;
+    const obs = c.model_observation || selectedAnomaly || allRecords.find(a => a.timestamp === c.timestamp && a.plant_id === c.plant_id);
+    if (!obs || !isFiniteNum(obs.actual_kw) || !isFiniteNum(obs.predicted_kw) || !isFiniteNum(obs.abs_error_kw) || !isFiniteNum(obs.threshold_kw)) {
+        showToast("Cannot create investigation: verified model measurements are missing for this timestamp.", "error");
         return;
     }
+
+    const status = obs.status || obs.deviation_type;
+    if (!status) {
+        showToast("Cannot create investigation: deviation classification unavailable for this timestamp.", "error");
+        return;
+    }
+
+    const btn = document.getElementById("btn-save-drilldown");
+    btn.disabled = true;
+    btn.textContent = "Saving…";
+
+    const zeroInv = c.has_inverter_telemetry && isFiniteNum(c.zero_ac_inverters) ? c.zero_ac_inverters : 0;
+    const evidenceText = c.has_inverter_telemetry
+        ? `${obs.flag_reason || status} Inverter telemetry inspected across ${c.total_inverters} units: ${c.zero_ac_inverters} zero-output, fleet AC ${c.total_fleet_ac_kw} kW, fleet DC ${c.total_fleet_dc_kw} kW. ${c.fleet_status}`
+        : `${obs.flag_reason || status} Plant 1 aggregate telemetry only (no inverter-level CSV available).`;
+
     const payload = {
         plant_id:            c.plant_id,
         timestamp_recorded:  c.timestamp,
-        irradiation:         anom.irradiation || 0.58,
-        module_temp:         anom.module_temperature || 40.0,
-        ambient_temp:        anom.ambient_temperature || 28.0,
-        actual_kw:           c.total_fleet_ac_kw,
-        predicted_kw:        anom.predicted_kw,
-        deviation:           anom.deviation,
-        abs_error_kw:        anom.abs_error_kw,
-        threshold_kw:        anom.threshold_kw || 4673.13,
+        irradiation:         obs.irradiation,
+        module_temp:         obs.module_temperature,
+        ambient_temp:        obs.ambient_temperature,
+        actual_kw:           obs.actual_kw,
+        predicted_kw:        obs.predicted_kw,
+        deviation:           obs.deviation !== undefined ? obs.deviation : (obs.actual_kw - obs.predicted_kw),
+        abs_error_kw:        obs.abs_error_kw,
+        threshold_kw:        obs.threshold_kw,
         deviation_type:      status,
-        is_anomaly:          anom.is_anomaly,
-        weather_association: `${status} event under ${anom.irradiation || '—'} kW/m² irradiance.`,
-        zero_inverters:      c.zero_ac_inverters,
-        investigator_role:   "Fleet Reliability Engineer",
-        supporting_evidence: `Inspected ${c.total_inverters} inverters at ${c.timestamp}. Status: ${c.fleet_status}. Zero-output: ${c.zero_ac_inverters}/${c.total_inverters}. Total AC: ${c.total_fleet_ac_kw} kW.`,
-        verification_status: c.zero_ac_inverters > 0 ? "CONFIRMED_INVERTER_OUTAGE" : (anom.is_anomaly ? "UNDER_REVIEW" : "NORMAL_VERIFIED"),
+        is_anomaly:          obs.is_anomaly,
+        weather_association: `${status} event — irradiance ${obs.irradiation} kW/m², module ${obs.module_temperature}°C, ambient ${obs.ambient_temperature}°C`,
+        zero_inverters:      zeroInv,
+        investigator_role:   "Solar Plant Operator",
+        supporting_evidence: evidenceText,
+        verification_status: obs.is_anomaly ? "PENDING_OPERATOR_REVIEW" : "NORMAL_VERIFIED",
+        operator_notes:      "Logged from Deviation Analysis; awaiting operator review.",
     };
+
     const saved = await saveDeviationToDatabase(payload);
     if (saved) {
-        const btn = document.getElementById("btn-save-drilldown");
         btn.disabled    = true;
-        btn.textContent = `Saved as Log #${saved.id}`;
+        btn.textContent = `Logged as #${saved.id}`;
+    } else {
+        btn.disabled    = false;
+        btn.textContent = "Create Investigation";
     }
 }
 
+window.onBackendReconnected = () => { loadAnomalies(); };
 document.addEventListener("DOMContentLoaded", loadAnomalies);
 </script>
 </body>

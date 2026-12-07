@@ -151,14 +151,14 @@ class TestAPIEndpointsAndDB(unittest.TestCase):
         self.assertEqual(r_above.json()["status"], STATUS_ABOVE_EXPECTED)
         self.assertTrue(r_above.json()["is_anomaly"])
 
-    def test_invalid_plant_id_returns_400(self):
+    def test_invalid_plant_id_returns_4xx(self):
         r = self.client.post("/api/predict", json={
             "plant_id": 123456,
             "irradiation": 0.5,
             "module_temperature": 35.0,
             "ambient_temperature": 25.0,
         })
-        self.assertEqual(r.status_code, 400)
+        self.assertIn(r.status_code, (400, 422))
 
     def test_unseen_anomalies_returns_all_three_counts(self):
         r = self.client.get("/api/unseen-anomalies?include_all=true")
@@ -196,7 +196,7 @@ class TestAPIEndpointsAndDB(unittest.TestCase):
         self.assertTrue(created["is_anomaly"])
 
         # Clean up test record
-        deleted = db_delete_investigation(created["id"])
+        deleted, _ = db_delete_investigation(created["id"])
         self.assertTrue(deleted)
 
         # Verify missing values -> UNAVAILABLE

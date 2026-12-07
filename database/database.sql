@@ -29,6 +29,7 @@ CREATE TABLE deviation_investigations (
     investigator_role VARCHAR(100) NOT NULL,
     supporting_evidence TEXT NOT NULL,
     verification_status VARCHAR(50) NOT NULL,
+    operator_notes TEXT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
